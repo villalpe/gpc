@@ -1,7 +1,10 @@
 import json
+import logging
 
 import requests
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
 
 
 class FedexClient:
@@ -83,16 +86,25 @@ class FedexClient:
                 "destinationCountryCode": "CA",
             },
         }
-        response = requests.post(
-            f"{self.DOCUMENTS_SANDBOX_URL}/documents/v1/etds/upload",
-            headers={"Authorization": f"Bearer {self._get_token()}"},
-            files=[
-                ("document", (None, json.dumps(metadata), "application/json")),
-                ("attachment", ("commercial-invoice.pdf", content, "application/pdf")),
-            ],
-            timeout=self.timeout,
-        )
-        response.raise_for_status()
+        try:
+            token = self._get_token()
+        except requests.RequestException:
+            logger.warning("FedEx invoice: token request failed.")
+            raise
+        try:
+            response = requests.post(
+                f"{self.DOCUMENTS_SANDBOX_URL}/documents/v1/etds/upload",
+                headers={"Authorization": f"Bearer {token}"},
+                files=[
+                    ("document", (None, json.dumps(metadata), "application/json")),
+                    ("attachment", ("commercial-invoice.pdf", content, "application/pdf")),
+                ],
+                timeout=self.timeout,
+            )
+            response.raise_for_status()
+        except requests.RequestException:
+            logger.warning("FedEx invoice: document upload request failed.")
+            raise
         doc_id = response.json().get("output", {}).get("meta", {}).get("docId")
         if not isinstance(doc_id, str) or not doc_id.strip() or len(doc_id) > 200:
             raise ValueError("FedEx no confirmó la carga de la factura.")

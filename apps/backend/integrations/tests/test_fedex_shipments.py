@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
+import requests
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -296,10 +297,34 @@ class FedexShipmentTests(TestCase):
         )
         self.assertEqual([item[0] for item in post.call_args.kwargs["files"]],
                          ["document", "attachment"])
+        self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer token")
         post.return_value.json.return_value = {"output": {}}
         with self.assertRaises(ValueError):
             FedexClient().upload_commercial_invoice(b"%PDF-example")
         self.assertEqual(post.call_count, 2)
+
+    @override_settings(FEDEX_BASE_URL="https://apis-sandbox.fedex.com")
+    @patch("integrations.providers.fedex.client.requests.post")
+    @patch.object(FedexClient, "_get_token", side_effect=requests.HTTPError("sensitive"))
+    def test_invoice_token_failure_logs_only_stage(self, _token, post):
+        with self.assertLogs("integrations.providers.fedex.client", level="WARNING") as logs:
+            with self.assertRaises(requests.HTTPError):
+                FedexClient().upload_commercial_invoice(b"%PDF-example")
+        self.assertIn("token request failed", logs.output[0])
+        self.assertNotIn("sensitive", str(logs.output))
+        post.assert_not_called()
+
+    @override_settings(FEDEX_BASE_URL="https://apis-sandbox.fedex.com")
+    @patch("integrations.providers.fedex.client.requests.post")
+    @patch.object(FedexClient, "_get_token", return_value="token")
+    def test_invoice_upload_failure_logs_only_stage(self, _token, post):
+        post.return_value.raise_for_status.side_effect = requests.HTTPError("sensitive")
+        with self.assertLogs("integrations.providers.fedex.client", level="WARNING") as logs:
+            with self.assertRaises(requests.HTTPError):
+                FedexClient().upload_commercial_invoice(b"%PDF-example")
+        self.assertIn("document upload request failed", logs.output[0])
+        self.assertNotIn("sensitive", str(logs.output))
+        post.assert_called_once()
 
     @override_settings(FEDEX_BASE_URL="https://apis.fedex.com")
     @patch("integrations.providers.fedex.client.requests.post")
