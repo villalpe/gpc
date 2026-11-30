@@ -290,13 +290,23 @@ class FedexShipmentTests(TestCase):
     def test_upload_invoice_uses_multipart_and_requires_document_id(self, _token, post):
         post.return_value.json.return_value = {"output": {"meta": {"docId": "doc-1"}}}
         self.assertEqual(FedexClient().upload_commercial_invoice(b"%PDF-example"), "doc-1")
-        self.assertEqual(post.call_args.args[0],
-                         "https://apis-sandbox.fedex.com/documents/v1/etds/upload")
+        self.assertEqual(
+            post.call_args.args[0],
+            "https://documentapitest.prod.fedex.com/sandbox/documents/v1/etds/upload",
+        )
         self.assertEqual([item[0] for item in post.call_args.kwargs["files"]],
                          ["document", "attachment"])
         post.return_value.json.return_value = {"output": {}}
         with self.assertRaises(ValueError):
             FedexClient().upload_commercial_invoice(b"%PDF-example")
+        self.assertEqual(post.call_count, 2)
+
+    @override_settings(FEDEX_BASE_URL="https://apis.fedex.com")
+    @patch("integrations.providers.fedex.client.requests.post")
+    def test_invoice_upload_is_blocked_outside_sandbox(self, post):
+        with self.assertRaisesMessage(ValueError, "solo está habilitada en sandbox"):
+            FedexClient().upload_commercial_invoice(b"%PDF-example")
+        post.assert_not_called()
 
     @override_settings(
         FEDEX_SHIPMENT_CREATION_ENABLED=True,

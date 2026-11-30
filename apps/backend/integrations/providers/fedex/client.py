@@ -5,6 +5,8 @@ from django.conf import settings
 
 
 class FedexClient:
+    DOCUMENTS_SANDBOX_URL = "https://documentapitest.prod.fedex.com/sandbox"
+
     def __init__(self):
         self.base_url = settings.FEDEX_BASE_URL.rstrip("/")
         self.api_key = settings.FEDEX_API_KEY
@@ -68,6 +70,8 @@ class FedexClient:
         return resp.json()
 
     def upload_commercial_invoice(self, content: bytes) -> str:
+        if self.base_url != "https://apis-sandbox.fedex.com":
+            raise ValueError("La carga de documentos FedEx solo está habilitada en sandbox.")
         metadata = {
             "workflowName": "ETDPreshipment",
             "carrierCode": "FDXE",
@@ -80,7 +84,7 @@ class FedexClient:
             },
         }
         response = requests.post(
-            f"{self.base_url}/documents/v1/etds/upload",
+            f"{self.DOCUMENTS_SANDBOX_URL}/documents/v1/etds/upload",
             headers={"Authorization": f"Bearer {self._get_token()}"},
             files=[
                 ("document", (None, json.dumps(metadata), "application/json")),
