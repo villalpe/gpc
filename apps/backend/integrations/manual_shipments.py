@@ -1,6 +1,7 @@
 import base64
 import binascii
 import re
+import unicodedata
 
 from django.db import IntegrityError, transaction
 from django.http import HttpResponse
@@ -24,7 +25,7 @@ class ManualShipmentSerializer(serializers.ModelSerializer):
         model = CargobaseManualShipment
         fields = (
             "id", "cb_number", "quote_reference", "freight", "quote_title", "created_at",
-            "proof_name", "proof_uploaded_at",
+            "proof_name", "proof_uploaded_at", "origin_country", "destination_country",
         )
         read_only_fields = ("id", "created_at", "proof_name", "proof_uploaded_at")
 
@@ -33,10 +34,26 @@ class ManualShipmentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("El número CB no es válido.")
         return value
 
+    def validate_origin_country(self, value):
+        return self._validate_country(value)
+
+    def validate_destination_country(self, value):
+        return self._validate_country(value)
+
+    @staticmethod
+    def _validate_country(value):
+        value = value.strip().upper()
+        if value and not re.fullmatch(r"[A-Z]{2}", value):
+            raise serializers.ValidationError("Indica un código de país de dos letras.")
+        return value
+
     def validate(self, attrs):
+        def normalize(value):
+            return " ".join(unicodedata.normalize("NFKC", value).split()).casefold()
+
         if not (
-            attrs.get("freight", "").strip().casefold() == "on board courier (obc)"
-            or attrs.get("quote_title", "").strip().casefold() == "hand carry & ground expedite"
+            "on board courier (obc)" in normalize(attrs.get("freight", ""))
+            or "hand carry & ground expedite" in normalize(attrs.get("quote_title", ""))
         ):
             raise serializers.ValidationError("La quote no corresponde a OBC o Hand Carry.")
         return attrs

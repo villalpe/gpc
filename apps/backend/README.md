@@ -43,13 +43,17 @@ are encrypted in the database, shared only with authorized company operators,
 and displayed by name and last four characters. MYACCOUNT uses the configured
 `FEDEX_ACCOUNT_NUMBER`; the FedEx API receives the `SENDER` payment type.
 
-An operator can select a Cargobase quote and save the CB without a carrier if
-its freight is `On board courier (OBC)` or its title is
-`Hand Carry & Ground Expedite`. The system stores the CB and selected quote,
-not the Cargobase details, and blocks FedEx creation for the saved CB. The
-carrier buttons on the Cargobase page remain disabled. Authorized operators
-can upload or replace one proof of delivery (PDF, PNG or JPEG, at most 5 MiB),
-stored in the database and downloadable only within the active company.
+An operator can save a Cargobase CB without a carrier if a quote's freight
+contains `On board courier (OBC)` or its title contains
+`Hand Carry & Ground Expedite`. The system stores the CB, chosen quote and
+available origin and destination country codes, not the full Cargobase details.
+It blocks FedEx creation for the saved CB, and disables the carrier buttons on
+the Cargobase page. Authorized operators can upload or replace one proof of
+delivery in Mis envíos (PDF, PNG or JPEG, at most 5 MiB), stored in the
+database and downloadable only within the active company. Mis envíos groups
+records by same-country or cross-border routes and filters by provider;
+records without both country codes are shown under Por clasificar, including
+manual CBs saved before country codes were recorded.
 Skydropx's standalone flow does not carry a CB number and cannot enforce this
 block outside the Cargobase screen.
 

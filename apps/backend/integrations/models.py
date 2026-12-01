@@ -8,6 +8,8 @@ class CargobaseManualShipment(models.Model):
     quote_reference = models.CharField(max_length=120)
     freight = models.CharField(max_length=120, blank=True)
     quote_title = models.CharField(max_length=255, blank=True)
+    origin_country = models.CharField(max_length=2, blank=True, default="")
+    destination_country = models.CharField(max_length=2, blank=True, default="")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     proof_name = models.CharField(max_length=255, blank=True)

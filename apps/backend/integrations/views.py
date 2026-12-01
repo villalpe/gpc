@@ -645,10 +645,12 @@ class FedexShipmentHistoryView(APIView):
                     "origin": {
                         "city": sender.get("city", ""),
                         "state": sender.get("state", ""),
+                        "country_code": sender.get("country_code", ""),
                     },
                     "destination": {
                         "city": recipient.get("city", ""),
                         "state": recipient.get("state", ""),
+                        "country_code": recipient.get("country_code", ""),
                     },
                     "labels": [
                         {"id": label.id, "file_name": label.file_name}

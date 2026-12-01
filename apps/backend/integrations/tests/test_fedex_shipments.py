@@ -793,7 +793,10 @@ class FedexShipmentTests(TestCase):
             pickup_type="DROPOFF_AT_FEDEX_LOCATION",
             tracking_number="123456789012",
             tracking_numbers=["123456789012"],
-            shipment_data={"sender": {"city": "Austin"}, "recipient": {"city": "Dallas"}},
+            shipment_data={
+                "sender": {"city": "Austin", "country_code": "US"},
+                "recipient": {"city": "Dallas", "country_code": "US"},
+            },
         )
         label = FedexShipmentLabel.objects.create(
             shipment=shipment,
@@ -807,6 +810,8 @@ class FedexShipmentTests(TestCase):
         history = FedexShipmentHistoryView.as_view()(history_request)
         self.assertEqual(len(history.data["shipments"]), 1)
         self.assertNotIn("content", history.data["shipments"][0]["labels"][0])
+        self.assertEqual(history.data["shipments"][0]["origin"]["country_code"], "US")
+        self.assertEqual(history.data["shipments"][0]["destination"]["country_code"], "US")
 
         label_request = APIRequestFactory().get(
             f"/api/integrations/fedex/shipments/labels/{label.id}/",

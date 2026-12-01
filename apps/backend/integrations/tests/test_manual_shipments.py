@@ -57,6 +57,29 @@ class ManualShipmentsTests(TestCase):
         response = ManualShipmentView.as_view()(self.request("post", self.payload))
         self.assertEqual(response.status_code, 409)
 
+    def test_saves_and_lists_country_codes_for_new_manual_cb(self):
+        self.payload.update(origin_country="mx", destination_country="us")
+        response = ManualShipmentView.as_view()(self.request("post", self.payload))
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["origin_country"], "MX")
+        self.assertEqual(response.data["destination_country"], "US")
+        response = ManualShipmentView.as_view()(self.request("get"))
+        self.assertEqual(response.data["shipments"][0]["origin_country"], "MX")
+        self.assertEqual(response.data["shipments"][0]["destination_country"], "US")
+
+    def test_missing_countries_remain_unknown_and_invalid_country_is_rejected(self):
+        response = ManualShipmentView.as_view()(self.request("post", self.payload))
+        self.assertEqual(response.data["origin_country"], "")
+        self.assertEqual(response.data["destination_country"], "")
+        self.payload.update(cb_number="S987654321", origin_country="Mexico")
+        response = ManualShipmentView.as_view()(self.request("post", self.payload))
+        self.assertEqual(response.status_code, 400)
+
+    def test_special_quote_normalization_matches_frontend(self):
+        self.payload["freight"] = "On board courier   (OBC) - International"
+        response = ManualShipmentView.as_view()(self.request("post", self.payload))
+        self.assertEqual(response.status_code, 201)
+
     def test_proof_upload_download_and_company_isolation(self):
         item = CargobaseManualShipment.objects.create(
             company=self.company, created_by=self.user, **self.payload

@@ -4,6 +4,8 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import FedexCreationNotification, { type NotificationStatus } from "@/components/tracking/FedexCreationNotification";
 import FedexLabelEmail from "@/components/tracking/FedexLabelEmail";
+import ManualShipmentHistory, { type ManualShipment } from "@/components/tracking/ManualShipmentHistory";
+import { routeKind, type RouteKind } from "@/lib/shipments/route-kind";
 import {
   AlertCircle,
   ChevronDown,
@@ -15,6 +17,7 @@ import {
 } from "lucide-react";
 
 type ShipmentAddress = {
+  country_code?: string;
   city?: string;
   state?: string;
   postal_code?: string;
@@ -40,6 +43,7 @@ type ShipmentParcel = {
 
 type Shipment = {
   id: number;
+  provider: string;
   status: "pending" | "booked" | "canceled" | string;
   carrier: string;
   service: string;
@@ -67,8 +71,8 @@ type FedexHistoryShipment = {
   tracking_number: string;
   tracking_numbers: string[];
   package_count: number;
-  origin: { city: string; state: string };
-  destination: { city: string; state: string };
+  origin: { city: string; state: string; country_code?: string };
+  destination: { city: string; state: string; country_code?: string };
   labels: { id: number; file_name: string }[];
   warning: string;
   notification_status: NotificationStatus;
@@ -95,7 +99,7 @@ const STATUS_LABEL: Record<string, { text: string; cls: string }> = {
 };
 
 function place(a: ShipmentAddress) {
-  return [a.city, a.state].filter(Boolean).join(", ") || "-";
+  return [a.city, a.state, a.country_code].filter(Boolean).join(", ") || "-";
 }
 
 function formatDate(iso: string) {
@@ -136,6 +140,11 @@ export default function MisEnviosPage() {
   const [fedexError, setFedexError] = useState("");
   const [canResolveFedex, setCanResolveFedex] = useState(false);
   const [canNotifyFedex, setCanNotifyFedex] = useState(false);
+  const [routeFilter, setRouteFilter] = useState<RouteKind>("national");
+  const [carrierFilter, setCarrierFilter] = useState("");
+  const [manualShipments, setManualShipments] = useState<ManualShipment[]>([]);
+  const [manualLoading, setManualLoading] = useState(true);
+  const [manualError, setManualError] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -173,6 +182,23 @@ export default function MisEnviosPage() {
       setFedexError(reason instanceof Error ? reason.message : "No se pudo cargar el historial FedEx.");
     } finally {
       setFedexLoading(false);
+    }
+  }, []);
+
+  const loadManual = useCallback(async () => {
+    setManualLoading(true);
+    setManualError("");
+    try {
+      const response = await fetch("/api/cargobase/manual-shipments", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok || !Array.isArray(data.shipments)) {
+        throw new Error(data.detail || "No se pudieron cargar los CB sin carrier.");
+      }
+      setManualShipments(data.shipments);
+    } catch (reason) {
+      setManualError(reason instanceof Error ? reason.message : "No se pudieron cargar los CB.");
+    } finally {
+      setManualLoading(false);
     }
   }, []);
 
@@ -214,12 +240,29 @@ export default function MisEnviosPage() {
       if (active) {
         void load();
         void loadFedex();
+        void loadManual();
       }
     });
     return () => {
       active = false;
     };
-  }, [load, loadFedex]);
+  }, [load, loadFedex, loadManual]);
+
+  const filteredShipments = shipments.filter((shipment) =>
+    routeKind(shipment.origin?.country_code, shipment.destination?.country_code) === routeFilter &&
+    (!carrierFilter || shipment.provider?.toLowerCase() === carrierFilter)
+  );
+  const filteredFedex = fedexShipments.filter((shipment) =>
+    routeKind(shipment.origin?.country_code, shipment.destination?.country_code) === routeFilter &&
+    (!carrierFilter || carrierFilter === "fedex")
+  );
+  const filteredManual = manualShipments.filter((shipment) =>
+    routeKind(shipment.origin_country, shipment.destination_country) === routeFilter &&
+    (!carrierFilter || carrierFilter === "manual")
+  );
+  const showQuotes = !carrierFilter || !["fedex", "manual"].includes(carrierFilter);
+  const showFedex = !carrierFilter || carrierFilter === "fedex";
+  const showManual = !carrierFilter || carrierFilter === "manual";
 
   return (
     <main className="min-h-screen bg-slate-100 p-4 text-slate-900 dark:bg-[#030712] dark:text-white sm:p-6 lg:p-8">
@@ -230,18 +273,19 @@ export default function MisEnviosPage() {
             <div>
               <h1 className="text-2xl font-extrabold">Mis envíos</h1>
               <p className="text-sm text-slate-600 dark:text-white/70">
-                {shipments.length} {shipments.length === 1 ? "envío" : "envíos"}
+                Consulta por ruta y operador de envío.
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
             <select
+              aria-label="Estatus de envíos cotizados"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-white/20 dark:bg-slate-900 dark:text-white"
             >
-              <option value="">Todos los estatus</option>
+              <option value="">Estatus de envíos cotizados: todos</option>
               <option value="pending">Pendiente</option>
               <option value="booked">Guía generada</option>
               <option value="canceled">Cancelado</option>
@@ -251,8 +295,9 @@ export default function MisEnviosPage() {
               onClick={() => {
                 void load();
                 void loadFedex();
+                void loadManual();
               }}
-              disabled={loading}
+              disabled={loading || fedexLoading || manualLoading}
               className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 dark:border-white/20 dark:bg-white/10 dark:hover:bg-white/15"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
@@ -267,6 +312,34 @@ export default function MisEnviosPage() {
           </div>
         </header>
 
+        <div className="flex flex-wrap items-center gap-2">
+          {([
+            ["national", "Nacionales"], ["international", "Internacionales"],
+            ["unknown", "Por clasificar"],
+          ] as const).map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={routeFilter === value}
+              onClick={() => setRouteFilter(value)}
+              className={`rounded-xl px-4 py-2 text-sm font-semibold ${routeFilter === value ? "bg-[#C1374A] text-white" : "border border-slate-300 bg-white text-slate-700 dark:bg-slate-900 dark:text-white"}`}>
+              {label}
+            </button>
+          ))}
+          <label className="ml-auto text-sm">
+            Carrier / plataforma{" "}
+            <select value={carrierFilter} onChange={(event) => setCarrierFilter(event.target.value)}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 dark:bg-slate-900">
+              <option value="">Todos</option>
+              <option value="skydropx">Skydropx</option>
+              <option value="fedex">FedEx</option>
+              <option value="dhl">DHL</option>
+              <option value="manual">Sin carrier</option>
+            </select>
+          </label>
+        </div>
+        {routeFilter === "unknown" && (
+          <p className="text-sm text-slate-600 dark:text-white/70">
+            Estos registros no tienen países de origen y destino identificables.
+          </p>
+        )}
         {error && (
           <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-400/30 dark:bg-rose-500/10 dark:text-rose-300">
             <AlertCircle className="h-4 w-4" />
@@ -274,7 +347,8 @@ export default function MisEnviosPage() {
           </div>
         )}
 
-        <div className="overflow-x-auto rounded-2xl border border-slate-300 bg-white shadow-md dark:border-white/15 dark:bg-white/[0.06]">
+        {showQuotes && <div className="overflow-x-auto rounded-2xl border border-slate-300 bg-white shadow-md dark:border-white/15 dark:bg-white/[0.06]">
+          <h2 className="px-4 pt-4 text-xl font-bold">Envíos cotizados</h2>
           <table className="w-full min-w-[1000px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/60">
               <tr>
@@ -300,15 +374,15 @@ export default function MisEnviosPage() {
                 </tr>
               )}
 
-              {!loading && shipments.length === 0 && !error && (
+              {!loading && filteredShipments.length === 0 && !error && (
                 <tr>
                   <td colSpan={11} className="px-3 py-8 text-center text-slate-500 dark:text-white/60">
-                    Aún no hay envíos.
+                    No hay envíos cotizados en esta sección.
                   </td>
                 </tr>
               )}
 
-              {shipments.map((s) => {
+              {filteredShipments.map((s) => {
                 const open = openId === s.id;
                 const st = STATUS_LABEL[s.status] ?? { text: s.status, cls: "bg-slate-100 text-slate-700" };
                 const hasInsurance = s.parcels.some((p) => p.package_protected);
@@ -460,9 +534,9 @@ export default function MisEnviosPage() {
               })}
             </tbody>
           </table>
-        </div>
+        </div>}
 
-        <section className="space-y-3 rounded-2xl border border-slate-300 bg-white p-4 shadow-md dark:border-white/15 dark:bg-white/[0.06] sm:p-6">
+        {showFedex && <section className="space-y-3 rounded-2xl border border-slate-300 bg-white p-4 shadow-md dark:border-white/15 dark:bg-white/[0.06] sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-xl font-bold">Envíos FedEx</h2>
@@ -471,7 +545,7 @@ export default function MisEnviosPage() {
               </p>
             </div>
             <span className="text-sm text-slate-500 dark:text-white/60">
-              {fedexShipments.length} {fedexShipments.length === 1 ? "registro" : "registros"}
+              {filteredFedex.length} {filteredFedex.length === 1 ? "registro" : "registros"}
             </span>
           </div>
 
@@ -483,11 +557,11 @@ export default function MisEnviosPage() {
           {fedexLoading && fedexShipments.length === 0 && (
             <p className="py-4 text-sm text-slate-500 dark:text-white/60">Cargando historial FedEx...</p>
           )}
-          {!fedexLoading && fedexShipments.length === 0 && !fedexError && (
-            <p className="py-4 text-sm text-slate-500 dark:text-white/60">Aún no hay guías FedEx registradas.</p>
+          {!fedexLoading && filteredFedex.length === 0 && !fedexError && (
+            <p className="py-4 text-sm text-slate-500 dark:text-white/60">No hay envíos FedEx en esta sección.</p>
           )}
 
-          {fedexShipments.length > 0 && (
+          {filteredFedex.length > 0 && (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[900px] text-left text-sm">
                 <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500 dark:border-white/10 dark:text-white/60">
@@ -502,7 +576,7 @@ export default function MisEnviosPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/10">
-                  {fedexShipments.map((shipment) => (
+                  {filteredFedex.map((shipment) => (
                     <tr key={shipment.id}>
                       <td className="px-3 py-3">
                         <strong>{shipment.cb_number}</strong>
@@ -516,7 +590,7 @@ export default function MisEnviosPage() {
                       </td>
                       <td className="px-3 py-3">
                         {[shipment.origin, shipment.destination]
-                          .map((place) => [place.city, place.state].filter(Boolean).join(", "))
+                          .map((place) => [place.city, place.state, place.country_code].filter(Boolean).join(", ") || "?")
                           .join(" → ")}
                       </td>
                       <td className="px-3 py-3 font-mono">{shipment.tracking_number || "Por verificar"}</td>
@@ -604,7 +678,16 @@ export default function MisEnviosPage() {
               </table>
             </div>
           )}
-        </section>
+        </section>}
+        {showManual && (
+          <>
+            {manualError && <p role="alert" className="text-sm text-rose-700">{manualError}</p>}
+            {manualLoading ? <p className="text-sm">Cargando CB sin carrier...</p> :
+              !manualError && <ManualShipmentHistory shipments={filteredManual} onUpdate={(updated) => {
+                setManualShipments((current) => current.map((item) => item.id === updated.id ? updated : item));
+              }} />}
+          </>
+        )}
       </div>
     </main>
   );

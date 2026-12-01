@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Download, Send } from "lucide-react";
 import TrackingHeader from "@/components/tracking/TrackingHeader";
 import { buildSheet, type Sheet } from "@/lib/cargobase/sheet";
@@ -337,6 +338,10 @@ export default function RastreoCargobasePage() {
   );
   const hasSpecialQuote = specialQuotes.length > 0;
   const savedManual = manualShipments.find((shipment) => shipment.cb_number === searchedId);
+  const availability = useMemo(
+    () => (result ? carrierAvailability(result, searchedId) : null),
+    [result, searchedId]
+  );
 
   async function saveManualShipment(quote = specialQuote) {
     if (!quote || !isManualQuote(quote) || !result) return;
@@ -352,39 +357,16 @@ export default function RastreoCargobasePage() {
           quote_reference: quote.quote_reference,
           freight: quote.freight ?? "",
           quote_title: quote.quote_title ?? "",
+          origin_country: /^[A-Z]{2}$/.test(availability?.origin ?? "") ? availability?.origin : "",
+          destination_country: /^[A-Z]{2}$/.test(availability?.destination ?? "") ? availability?.destination : "",
         }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || "No se pudo guardar el CB.");
       await loadManualShipments();
-      setManualNotice("CB guardado sin carrier. Podrás adjuntar la prueba de entrega.");
+      setManualNotice("CB guardado sin carrier. Adjunta la prueba de entrega en Mis envíos.");
     } catch (reason) {
       setManualError(reason instanceof Error ? reason.message : "No se pudo guardar el CB.");
-    } finally {
-      setManualBusy(false);
-    }
-  }
-
-  async function uploadProof(shipment: ManualShipment, file: File) {
-    setManualBusy(true);
-    setManualError("");
-    setManualNotice("");
-    try {
-      if (file.size > 5 * 1024 * 1024) throw new Error("La prueba debe pesar máximo 5 MB.");
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let binary = "";
-      for (const byte of bytes) binary += String.fromCharCode(byte);
-      const response = await fetch(`/api/cargobase/manual-shipments/${shipment.id}/proof`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: file.name, content: btoa(binary) }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || "No se pudo guardar la prueba de entrega.");
-      await loadManualShipments();
-      setManualNotice(`Prueba de entrega guardada para ${shipment.cb_number}.`);
-    } catch (reason) {
-      setManualError(reason instanceof Error ? reason.message : "No se pudo guardar la prueba.");
     } finally {
       setManualBusy(false);
     }
@@ -409,11 +391,6 @@ export default function RastreoCargobasePage() {
       setDownloading(false);
     }
   }
-
-  const availability = useMemo(
-    () => (result ? carrierAvailability(result, searchedId) : null),
-    [result, searchedId]
-  );
 
   async function onCreateShipment(carrier: (typeof CARRIER_ACTIONS)[number]) {
     setManualBusy(true);
@@ -489,35 +466,11 @@ export default function RastreoCargobasePage() {
       )}
       {manualError && <p role="alert" className="text-sm text-rose-700">{manualError}</p>}
       {manualNotice && <p role="status" className="text-sm text-emerald-700">{manualNotice}</p>}
-      <article className={card}>
-        <h2 className="font-semibold">CB guardados sin carrier</h2>
-        {!manualReady ? <p className={muted}>No se pudo cargar la lista o sigue cargando.</p> :
-          manualShipments.length === 0 ? <p className={muted}>No hay CB guardados.</p> :
-          <div className="mt-3 space-y-3">
-            {manualShipments.map((shipment) => (
-              <div key={shipment.id} className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-3">
-                <button type="button" disabled={loading || manualBusy} className="font-semibold underline disabled:opacity-40" onClick={() => void search(shipment.cb_number)}>
-                  {shipment.cb_number}
-                </button>
-                <span className={muted}>Quote: {shipment.quote_reference}</span>
-                {shipment.proof_name && (
-                  <a className="text-sm underline" href={`/api/cargobase/manual-shipments/${shipment.id}/proof`}>
-                    Descargar prueba: {shipment.proof_name}
-                  </a>
-                )}
-                <label className="text-sm">
-                  {shipment.proof_name ? "Reemplazar prueba (PDF, PNG o JPEG; máx. 5 MB)" : "Adjuntar prueba (PDF, PNG o JPEG; máx. 5 MB)"}
-                  <input type="file" accept=".pdf,.png,.jpg,.jpeg" disabled={manualBusy}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      if (file) void uploadProof(shipment, file);
-                      event.target.value = "";
-                    }} />
-                </label>
-              </div>
-            ))}
-          </div>}
-      </article>
+      {(manualNotice || (searched && savedManual)) && (
+        <Link href="/envios/mis-envios" className="text-sm font-semibold text-[#C1374A] underline">
+          Ir a Mis envíos para gestionar el POD
+        </Link>
+      )}
 
       {/* Quotes: solo pantalla, no se incluye en el PDF */}
       {searched && (
