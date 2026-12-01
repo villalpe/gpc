@@ -192,10 +192,13 @@ class FedexCreateShipmentSerializer(serializers.Serializer):
         )
     )
     packaging_type = serializers.CharField(max_length=60)
-    payment_type = serializers.ChoiceField(choices=("SENDER", "RECIPIENT", "THIRD_PARTY"))
+    payment_type = serializers.ChoiceField(
+        choices=("MYACCOUNT", "SENDER", "RECIPIENT", "THIRD_PARTY")
+    )
     payment_account_number = serializers.CharField(
         max_length=30, required=False, allow_blank=True
     )
+    saved_payment_account_id = serializers.IntegerField(required=False, min_value=1)
     duties_account_number = serializers.CharField(
         max_length=30, required=False, allow_blank=True
     )
@@ -223,7 +226,9 @@ class FedexCreateShipmentSerializer(serializers.Serializer):
             != attrs["recipient"]["country_code"].upper()
         )
         non_sender_payer = (
-            attrs["payment_type"] != "SENDER" and not attrs.get("payment_account_number")
+            attrs["payment_type"] not in ("SENDER", "MYACCOUNT")
+            and not attrs.get("payment_account_number")
+            and not attrs.get("saved_payment_account_id")
         )
         if non_sender_payer:
             raise serializers.ValidationError(

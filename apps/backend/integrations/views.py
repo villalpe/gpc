@@ -25,9 +25,12 @@ from companies.models import Company
 from core.company_context import get_active_company_id
 
 from .fedex_notifications import GROUP_LABELS, send_creation_notification
+from .fedex_payers import decrypt_payer
 from .models import (
+    CargobaseManualShipment,
     FedexNotificationPreferences,
     FedexSavedAddress,
+    FedexSavedPayer,
     FedexShipment,
     FedexShipmentLabel,
 )
@@ -272,6 +275,18 @@ class FedexCreateShipmentView(APIView):
         serializer = FedexCreateShipmentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        if data["payment_type"] == "MYACCOUNT":
+            data["payment_type"] = "SENDER"
+        elif data.get("saved_payment_account_id"):
+            payer = FedexSavedPayer.objects.filter(
+                pk=data["saved_payment_account_id"], company_id=company_id
+            ).first()
+            if not payer:
+                return Response({"detail": "La cuenta guardada no existe."}, status=400)
+            try:
+                data["payment_account_number"] = decrypt_payer(payer)
+            except ValueError as error:
+                return Response({"detail": str(error)}, status=503)
 
         origin = data["sender"]["country_code"].upper()
         destination = data["recipient"]["country_code"].upper()
@@ -339,6 +354,14 @@ class FedexCreateShipmentView(APIView):
         payload = build_fedex_shipment_request(data, settings.FEDEX_ACCOUNT_NUMBER)
         try:
             with transaction.atomic():
+                Company.objects.select_for_update().get(pk=company_id)
+                if CargobaseManualShipment.objects.filter(
+                    company_id=company_id, cb_number=data["cb_number"]
+                ).exists():
+                    return Response(
+                        {"detail": "Este CB está guardado como envío especial sin carrier."},
+                        status=status.HTTP_409_CONFLICT,
+                    )
                 preferences = FedexNotificationPreferences.objects.filter(
                     company_id=company_id, cb_number=data["cb_number"]
                 ).first()

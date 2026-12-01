@@ -2,6 +2,30 @@ from django.conf import settings
 from django.db import models
 
 
+class CargobaseManualShipment(models.Model):
+    company = models.ForeignKey("companies.Company", on_delete=models.CASCADE)
+    cb_number = models.CharField(max_length=10)
+    quote_reference = models.CharField(max_length=120)
+    freight = models.CharField(max_length=120, blank=True)
+    quote_title = models.CharField(max_length=255, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    proof_name = models.CharField(max_length=255, blank=True)
+    proof_type = models.CharField(max_length=30, blank=True)
+    proof_content = models.BinaryField(null=True)
+    proof_uploaded_at = models.DateTimeField(null=True)
+    proof_uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+        related_name="cargobase_proofs_uploaded",
+    )
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["company", "cb_number"], name="manual_company_cb")
+        ]
+
+
 class FedexSavedAddress(models.Model):
     company = models.ForeignKey("companies.Company", on_delete=models.CASCADE)
     created_by = models.ForeignKey(
@@ -14,6 +38,18 @@ class FedexSavedAddress(models.Model):
     class Meta:
         ordering = ["-created_at", "-id"]
         indexes = [models.Index(fields=["company", "created_at"])]
+
+
+class FedexSavedPayer(models.Model):
+    company = models.ForeignKey("companies.Company", on_delete=models.CASCADE)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    label = models.CharField(max_length=120)
+    encrypted_account = models.BinaryField()
+    last_four = models.CharField(max_length=4)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
 
 
 class FedexNotificationPreferences(models.Model):

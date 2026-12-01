@@ -17,6 +17,7 @@ import {
 import { fedexRoute, fedexServices } from "@/lib/cargobase/fedex-services";
 import FedexRates from "@/components/tracking/FedexRates";
 import FedexSavedAddresses from "@/components/tracking/FedexSavedAddresses";
+import FedexPayers from "@/components/tracking/FedexPayers";
 import FedexNotificationPreferences from "@/components/tracking/FedexNotificationPreferences";
 import FedexCreationNotification, { type NotificationStatus } from "@/components/tracking/FedexCreationNotification";
 
@@ -212,6 +213,7 @@ export default function FedexShipmentReviewPage() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [savedPayerId, setSavedPayerId] = useState<number | null>(null);
   const [created, setCreated] = useState<CreatedShipment | null>(null);
   const [emailSent, setEmailSent] = useState(false);
   const [preferencesReady, setPreferencesReady] = useState(false);
@@ -434,6 +436,9 @@ export default function FedexShipmentReviewPage() {
         for (const byte of bytes) binary += String.fromCharCode(byte);
         payload = { ...draft, commercial_invoice: btoa(binary), invoice_reviewed: invoiceReviewed };
       }
+      if (draft.payment_type === "THIRD_PARTY" && savedPayerId) {
+        payload = { ...payload, saved_payment_account_id: savedPayerId };
+      }
       const response = await fetch("/api/fedex/shipments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -639,9 +644,14 @@ export default function FedexShipmentReviewPage() {
                 <input className={input} value="YOUR_PACKAGING" readOnly />
                 <span className="mt-1 block text-xs font-normal text-slate-500">Solo para empaque propio.</span>
               </label>
-              <SelectField title="Quién paga el transporte" value={draft.payment_type} onChange={(value) => setDraft({ ...draft, payment_type: value })} required options={["SENDER", "RECIPIENT", "THIRD_PARTY"]} />
-              {draft.payment_type !== "SENDER" && (
-                <Field title="Cuenta FedEx que paga el transporte" type="password" value={draft.payment_account_number} onChange={(value) => setDraft({ ...draft, payment_account_number: value })} required />
+              <SelectField title="Quién paga el transporte" value={draft.payment_type} onChange={(value) => {
+                setSavedPayerId(null);
+                setDraft({ ...draft, payment_type: value, payment_account_number: "" });
+              }} required options={["MYACCOUNT", "THIRD_PARTY"]} />
+              {draft.payment_type === "THIRD_PARTY" && (
+                <FedexPayers selected={savedPayerId} onSelect={setSavedPayerId}
+                  number={draft.payment_account_number}
+                  onNumberChange={(value) => setDraft({ ...draft, payment_account_number: value })} />
               )}
               {isInternational && (
                 <SelectField title="Quién paga cargos aduanales" value={draft.duties_payment_type} onChange={(value) => setDraft({ ...draft, duties_payment_type: value })} required options={["SENDER", "RECIPIENT", "THIRD_PARTY"]} />

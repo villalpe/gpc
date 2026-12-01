@@ -12,3 +12,4 @@ ruff==0.6.9
 gunicorn==22.0.0
 dj-database-url==2.2.0
 requests==2.31.0
+cryptography==45.0.7

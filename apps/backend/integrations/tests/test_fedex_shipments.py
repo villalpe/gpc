@@ -4,6 +4,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 import requests
+from cryptography.fernet import Fernet
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -11,7 +12,13 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import Membership, Role, User
 from companies.models import Company
-from integrations.models import FedexNotificationPreferences, FedexShipment, FedexShipmentLabel
+from integrations.models import (
+    CargobaseManualShipment,
+    FedexNotificationPreferences,
+    FedexSavedPayer,
+    FedexShipment,
+    FedexShipmentLabel,
+)
 from integrations.providers.fedex.client import FedexClient
 from integrations.providers.fedex.mappers import (
     build_fedex_shipment_request,
@@ -394,6 +401,87 @@ class FedexShipmentTests(TestCase):
         force_authenticate(duplicate, user=self.user)
         self.assertEqual(FedexCreateShipmentView.as_view()(duplicate).status_code, 409)
         create_shipment.assert_called_once()
+
+    @override_settings(
+        FEDEX_SHIPMENT_CREATION_ENABLED=True, FEDEX_ACCOUNT_NUMBER="123456789",
+        FEDEX_BASE_URL="https://apis-sandbox.fedex.com", FEDEX_API_KEY="test",
+        FEDEX_SECRET_KEY="test",
+    )
+    @patch("integrations.views.FedexClient.create_shipment")
+    def test_myaccount_uses_sender_and_manual_cb_cannot_create(self, create_shipment):
+        self.payload["packages"][0]["customs_items"] = []
+        self.payload["service_type"] = "FEDEX_2_DAY"
+        self.payload["sender"]["country_code"] = "US"
+        self.payload["recipient"]["country_code"] = "US"
+        self.payload["payment_type"] = "MYACCOUNT"
+        CargobaseManualShipment.objects.create(
+            company=self.company, cb_number=self.payload["cb_number"], quote_reference="Q1",
+            freight="On board courier (OBC)", created_by=self.user,
+        )
+        request = APIRequestFactory().post("/", self.payload, format="json", **self.headers)
+        force_authenticate(request, user=self.user)
+        self.assertEqual(FedexCreateShipmentView.as_view()(request).status_code, 409)
+        create_shipment.assert_not_called()
+        CargobaseManualShipment.objects.all().delete()
+        create_shipment.return_value = {"output": {"transactionShipments": [{
+            "pieceResponses": [{
+                "trackingNumber": "123456789012",
+                "packageDocuments": [{"encodedLabel": "JVBERi0xLjQ=", "contentType": "LABEL"}],
+            }],
+        }]}}
+        request = APIRequestFactory().post("/", self.payload, format="json", **self.headers)
+        force_authenticate(request, user=self.user)
+        self.assertEqual(FedexCreateShipmentView.as_view()(request).status_code, 201)
+        payment = create_shipment.call_args.args[0]["requestedShipment"]["shippingChargesPayment"]
+        self.assertEqual(payment["paymentType"], "SENDER")
+        account = payment["payor"]["responsibleParty"]["accountNumber"]["value"]
+        self.assertEqual(account, "123456789")
+
+    @override_settings(
+        FEDEX_SHIPMENT_CREATION_ENABLED=True, FEDEX_ACCOUNT_NUMBER="123456789",
+        FEDEX_BASE_URL="https://apis-sandbox.fedex.com", FEDEX_API_KEY="test",
+        FEDEX_SECRET_KEY="test",
+    )
+    @patch("integrations.views.FedexClient.create_shipment")
+    def test_saved_third_party_is_resolved_for_same_company(self, create_shipment):
+        key = Fernet.generate_key()
+        payer = FedexSavedPayer.objects.create(
+            company=self.company, label="Partner",
+            encrypted_account=Fernet(key).encrypt(b"987654321"), last_four="4321",
+        )
+        self.payload["packages"][0]["customs_items"] = []
+        self.payload["service_type"] = "FEDEX_2_DAY"
+        self.payload["sender"]["country_code"] = "US"
+        self.payload["recipient"]["country_code"] = "US"
+        self.payload["payment_type"] = "THIRD_PARTY"
+        self.payload["payment_account_number"] = ""
+        self.payload["saved_payment_account_id"] = payer.id
+        create_shipment.return_value = {"output": {"transactionShipments": [{
+            "pieceResponses": [{
+                "trackingNumber": "123456789012",
+                "packageDocuments": [{"encodedLabel": "JVBERi0xLjQ=", "contentType": "LABEL"}],
+            }],
+        }]}}
+        with override_settings(FEDEX_ACCOUNT_ENCRYPTION_KEY=key.decode()):
+            other_company = Company.objects.create(legal_name="Company B", slug="company-b")
+            other_payer = FedexSavedPayer.objects.create(
+                company=other_company, label="Other",
+                encrypted_account=Fernet(key).encrypt(b"111111111"), last_four="1111",
+            )
+            self.payload["saved_payment_account_id"] = other_payer.id
+            request = APIRequestFactory().post("/", self.payload, format="json", **self.headers)
+            force_authenticate(request, user=self.user)
+            self.assertEqual(FedexCreateShipmentView.as_view()(request).status_code, 400)
+            create_shipment.assert_not_called()
+            self.payload["saved_payment_account_id"] = payer.id
+            request = APIRequestFactory().post("/", self.payload, format="json", **self.headers)
+            force_authenticate(request, user=self.user)
+            self.assertEqual(FedexCreateShipmentView.as_view()(request).status_code, 201)
+        payment = create_shipment.call_args.args[0]["requestedShipment"]["shippingChargesPayment"]
+        self.assertEqual(payment["paymentType"], "THIRD_PARTY")
+        account = payment["payor"]["responsibleParty"]["accountNumber"]["value"]
+        self.assertEqual(account, "987654321")
+        self.assertNotIn("987654321", str(FedexShipment.objects.get().shipment_data))
 
     @override_settings(
         FEDEX_SHIPMENT_CREATION_ENABLED=True,

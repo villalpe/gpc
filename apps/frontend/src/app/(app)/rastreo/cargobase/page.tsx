@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Send } from "lucide-react";
 import TrackingHeader from "@/components/tracking/TrackingHeader";
 import { buildSheet, type Sheet } from "@/lib/cargobase/sheet";
 import { downloadSheetPdf } from "@/lib/cargobase/pdf";
+import { isManualQuote } from "@/lib/cargobase/manual-quote";
 import {
   carrierAvailability,
   skydropxPrefillFromCargobase,
@@ -25,6 +26,22 @@ type QuotesResponse = {
   count: number;
   quotes: Quote[];
 };
+
+type ManualShipment = {
+  id: number;
+  cb_number: string;
+  quote_reference: string;
+  proof_name: string;
+};
+
+async function fetchManualShipments(): Promise<ManualShipment[]> {
+  const response = await fetch("/api/cargobase/manual-shipments");
+  const data = await response.json();
+  if (!response.ok || !Array.isArray(data.shipments)) {
+    throw new Error(data.detail || "No se pudieron cargar los CB guardados.");
+  }
+  return data.shipments;
+}
 
 const CB_NUMBER = /^S\d{9}$/;
 
@@ -166,6 +183,7 @@ function httpError(status: number, fallback: string, what: string) {
 export default function RastreoCargobasePage() {
   const router = useRouter();
   const [requestId, setRequestId] = useState("");
+  const [searchedId, setSearchedId] = useState("");
   const [loading, setLoading] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [searched, setSearched] = useState(false);
@@ -176,6 +194,37 @@ export default function RastreoCargobasePage() {
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [selectedQuote, setSelectedQuote] = useState<string | null>(null);
+  const [manualShipments, setManualShipments] = useState<ManualShipment[]>([]);
+  const [manualReady, setManualReady] = useState(false);
+  const [manualError, setManualError] = useState("");
+  const [manualNotice, setManualNotice] = useState("");
+  const [manualBusy, setManualBusy] = useState(false);
+
+  const loadManualShipments = useCallback(async () => {
+    try {
+      setManualShipments(await fetchManualShipments());
+      setManualError("");
+      setManualReady(true);
+    } catch (reason) {
+      setManualReady(false);
+      setManualError(reason instanceof Error ? reason.message : "No se pudieron cargar los CB guardados.");
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetchManualShipments().then((items) => {
+      if (active) {
+        setManualShipments(items);
+        setManualReady(true);
+      }
+    }).catch((reason: unknown) => {
+      if (active) setManualError(
+        reason instanceof Error ? reason.message : "No se pudieron cargar los CB guardados."
+      );
+    });
+    return () => { active = false; };
+  }, []);
 
   async function loadRequest(id: string): Promise<Record<string, unknown>> {
     const response = await fetch(
@@ -217,9 +266,8 @@ export default function RastreoCargobasePage() {
     return Array.isArray(quoteList) ? quoteList : [];
   }
 
-  async function onSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const value = requestId.trim().toUpperCase();
+  async function search(valueInput: string) {
+    const value = valueInput.trim().toUpperCase();
 
     setError("");
     setPdfError("");
@@ -238,6 +286,7 @@ export default function RastreoCargobasePage() {
     }
 
     setRequestId(value);
+    setSearchedId(value);
     setLoading(true);
 
     const [requestResult, quotesResult] = await Promise.allSettled([
@@ -269,6 +318,67 @@ export default function RastreoCargobasePage() {
     setLoading(false);
   }
 
+  async function onSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await search(requestId);
+  }
+
+  const currentQuote = quotes.find((quote) => quote.quote_reference === selectedQuote);
+  const specialQuote = isManualQuote(currentQuote);
+  const savedManual = manualShipments.find((shipment) => shipment.cb_number === searchedId);
+
+  async function saveManualShipment() {
+    if (!currentQuote || !specialQuote || !result) return;
+    setManualBusy(true);
+    setManualError("");
+    setManualNotice("");
+    try {
+      const response = await fetch("/api/cargobase/manual-shipments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cb_number: searchedId,
+          quote_reference: currentQuote.quote_reference,
+          freight: currentQuote.freight ?? "",
+          quote_title: currentQuote.quote_title ?? "",
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "No se pudo guardar el CB.");
+      await loadManualShipments();
+      setManualNotice("CB guardado sin carrier. Podrás adjuntar la prueba de entrega.");
+    } catch (reason) {
+      setManualError(reason instanceof Error ? reason.message : "No se pudo guardar el CB.");
+    } finally {
+      setManualBusy(false);
+    }
+  }
+
+  async function uploadProof(shipment: ManualShipment, file: File) {
+    setManualBusy(true);
+    setManualError("");
+    setManualNotice("");
+    try {
+      if (file.size > 5 * 1024 * 1024) throw new Error("La prueba debe pesar máximo 5 MB.");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      const response = await fetch(`/api/cargobase/manual-shipments/${shipment.id}/proof`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: file.name, content: btoa(binary) }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "No se pudo guardar la prueba de entrega.");
+      await loadManualShipments();
+      setManualNotice(`Prueba de entrega guardada para ${shipment.cb_number}.`);
+    } catch (reason) {
+      setManualError(reason instanceof Error ? reason.message : "No se pudo guardar la prueba.");
+    } finally {
+      setManualBusy(false);
+    }
+  }
+
   const sheet = useMemo(
     () => (result ? buildSheet(result) : null),
     [result]
@@ -290,11 +400,30 @@ export default function RastreoCargobasePage() {
   }
 
   const availability = useMemo(
-    () => (result ? carrierAvailability(result, requestId) : null),
-    [result, requestId]
+    () => (result ? carrierAvailability(result, searchedId) : null),
+    [result, searchedId]
   );
 
-  function onCreateShipment(carrier: (typeof CARRIER_ACTIONS)[number]) {
+  async function onCreateShipment(carrier: (typeof CARRIER_ACTIONS)[number]) {
+    setManualBusy(true);
+    setManualError("");
+    try {
+      const current = await fetchManualShipments();
+      setManualShipments(current);
+      if (current.some((shipment) => shipment.cb_number === searchedId)) {
+        setManualNotice("Este CB ya fue guardado sin carrier.");
+        return;
+      }
+    } catch (reason) {
+      setManualReady(false);
+      setManualError(
+        reason instanceof Error ? reason.message : "No se pudo verificar el CB guardado."
+      );
+      return;
+    } finally {
+      setManualBusy(false);
+    }
+
     if (carrier.id === "skydropx") {
       if (result) {
         try {
@@ -312,7 +441,7 @@ export default function RastreoCargobasePage() {
 
     if (carrier.id === "fedex") {
       router.push(
-        `/rastreo/cargobase/${encodeURIComponent(requestId)}/fedex`
+        `/rastreo/cargobase/${encodeURIComponent(searchedId)}/fedex`
       );
       return;
     }
@@ -339,7 +468,7 @@ export default function RastreoCargobasePage() {
         value={requestId}
         onChange={setRequestId}
         onSubmit={onSearch}
-        loading={loading}
+        loading={loading || manualBusy}
       />
 
       {error && (
@@ -347,13 +476,44 @@ export default function RastreoCargobasePage() {
           {error}
         </p>
       )}
+      {manualError && <p role="alert" className="text-sm text-rose-700">{manualError}</p>}
+      {manualNotice && <p role="status" className="text-sm text-emerald-700">{manualNotice}</p>}
+      <article className={card}>
+        <h2 className="font-semibold">CB guardados sin carrier</h2>
+        {!manualReady ? <p className={muted}>No se pudo cargar la lista o sigue cargando.</p> :
+          manualShipments.length === 0 ? <p className={muted}>No hay CB guardados.</p> :
+          <div className="mt-3 space-y-3">
+            {manualShipments.map((shipment) => (
+              <div key={shipment.id} className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-3">
+                <button type="button" disabled={loading || manualBusy} className="font-semibold underline disabled:opacity-40" onClick={() => void search(shipment.cb_number)}>
+                  {shipment.cb_number}
+                </button>
+                <span className={muted}>Quote: {shipment.quote_reference}</span>
+                {shipment.proof_name && (
+                  <a className="text-sm underline" href={`/api/cargobase/manual-shipments/${shipment.id}/proof`}>
+                    Descargar prueba: {shipment.proof_name}
+                  </a>
+                )}
+                <label className="text-sm">
+                  {shipment.proof_name ? "Reemplazar prueba (PDF, PNG o JPEG; máx. 5 MB)" : "Adjuntar prueba (PDF, PNG o JPEG; máx. 5 MB)"}
+                  <input type="file" accept=".pdf,.png,.jpg,.jpeg" disabled={manualBusy}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (file) void uploadProof(shipment, file);
+                      event.target.value = "";
+                    }} />
+                </label>
+              </div>
+            ))}
+          </div>}
+      </article>
 
       {/* Quotes: solo pantalla, no se incluye en el PDF */}
       {searched && (
         <article className={card}>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-semibold">Quotes ({quotes.length})</h2>
-            <span className={muted}>{requestId}</span>
+            <span className={muted}>{searchedId}</span>
           </div>
 
           {quotesError ? (
@@ -459,15 +619,20 @@ export default function RastreoCargobasePage() {
           <div className="flex flex-wrap justify-end gap-3">
             {availability && (
               <p className="mr-auto self-center text-sm text-slate-600 dark:text-white/70">
-                {availability.origin || "?"} → {availability.destination || "?"}: {availability.message}
+                {availability.origin || "?"} → {availability.destination || "?"}:{" "}
+                {savedManual
+                  ? "CB guardado sin carrier; la creación de guías está desactivada."
+                  : specialQuote
+                    ? "Quote seleccionada para tratamiento sin carrier. Guarda el CB."
+                    : availability.message}
               </p>
             )}
             {CARRIER_ACTIONS.map((carrier) => (
               <button
                 key={carrier.id}
                 type="button"
-                disabled={!availability?.[carrier.id as "fedex" | "dhl" | "skydropx"]}
-                onClick={() => onCreateShipment(carrier)}
+                disabled={!manualReady || manualBusy || Boolean(savedManual) || specialQuote || !availability?.[carrier.id as "fedex" | "dhl" | "skydropx"]}
+                onClick={() => void onCreateShipment(carrier)}
                 className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/20 dark:bg-white/10 dark:text-white"
               >
                 <Send className="h-4 w-4" />
@@ -475,6 +640,13 @@ export default function RastreoCargobasePage() {
               </button>
             ))}
 
+            {specialQuote && !savedManual && (
+              <button type="button" disabled={!manualReady || manualBusy} onClick={() => void saveManualShipment()}
+                className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold disabled:opacity-40">
+                {manualBusy ? "Guardando..." : "Guardar CB sin carrier"}
+              </button>
+            )}
+            {savedManual && <p className="self-center text-sm">CB guardado sin carrier.</p>}
             <button
               type="button"
               onClick={onDownload}

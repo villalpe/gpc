@@ -28,16 +28,37 @@ inch (minimum one inch); operators must verify the result. The fixed packaging
 type `YOUR_PACKAGING` is only appropriate for customer-provided packaging.
 
 Run `python manage.py migrate` to create the FedEx address, notification
-preference, shipment, and label tables. Saved addresses are shared within the
+preference, shipment, label, and manual Cargobase shipment tables. Saved addresses are shared within the
 active company, and notification preferences are stored per company and CB.
 Both require an active company membership with price-view permission.
+
+For saved third-party FedEx transport accounts, install backend requirements and
+set `FEDEX_ACCOUNT_ENCRYPTION_KEY` to a Fernet key in the backend environment.
+Generate one locally with
+`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
+and store it securely, separately from database backups; do not commit or share it.
+Keep the same key across restarts and deployments: losing or changing it makes
+previously saved accounts unreadable unless they are re-encrypted. Accounts
+are encrypted in the database, shared only with authorized company operators,
+and displayed by name and last four characters. MYACCOUNT uses the configured
+`FEDEX_ACCOUNT_NUMBER`; the FedEx API receives the `SENDER` payment type.
+
+An operator can select a Cargobase quote and save the CB without a carrier if
+its freight is `On board courier (OBC)` or its title is
+`Hand Carry & Ground Expedite`. The system stores the CB and selected quote,
+not the Cargobase details, and blocks FedEx creation for the saved CB. The
+carrier buttons on the Cargobase page remain disabled. Authorized operators
+can upload or replace one proof of delivery (PDF, PNG or JPEG, at most 5 MiB),
+stored in the database and downloadable only within the active company.
+Skydropx's standalone flow does not carry a CB number and cannot enforce this
+block outside the Cargobase screen.
 
 Shipment creation remains disabled unless `FEDEX_SHIPMENT_CREATION_ENABLED` is
 explicitly enabled, and the backend independently rejects creation unless
 `FEDEX_BASE_URL` is exactly `https://apis-sandbox.fedex.com`. The sandbox flow
 accepts US-to-US and US-to-Canada shipments with `DROPOFF_AT_FEDEX_LOCATION`;
 it does not schedule a pickup. US-to-Canada is experimental and requires
-verification in FedEx sandbox, including account access to electronic trade
+sandbox testing, including account access to electronic trade
 documents and the selected service. Operators enter and verify each commodity
 and its unit and total values against the commercial invoice. International
 rate requests include these customs details and changing them invalidates the
@@ -48,8 +69,9 @@ confirm that the entered customs details match it. At creation, the backend
 uploads the PDF to FedEx and associates the returned document ID with the
 shipment; if upload is not confirmed it does not request the shipment. The PDF
 is not stored in GPC, and must be selected again after reloading the page.
-Verify that FedEx associated the document with the shipment. PDF validation
-checks the header and size, not the contents or customs compliance.
+FedEx accepting the upload and shipment does not independently confirm actual
+customs clearance. PDF validation checks the header and size, not the contents
+or customs compliance.
 
 A CB can have only one active, created, or unresolved FedEx
 shipment per company. Definite FedEx rejections can be retried; timeouts and

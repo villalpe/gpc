@@ -1,5 +1,7 @@
 from django.urls import path, re_path
 
+from .fedex_payers import FedexSavedPayersView
+from .manual_shipments import ManualShipmentProofView, ManualShipmentView
 from .views import (
     FedexCreateShipmentView,
     FedexCreationNotificationRetryView,
@@ -14,9 +16,15 @@ from .views import (
 )
 
 urlpatterns = [
+    path("cargobase/manual-shipments/", ManualShipmentView.as_view(), name="manual-shipments"),
+    path(
+        "cargobase/manual-shipments/<int:shipment_id>/proof/",
+        ManualShipmentProofView.as_view(), name="manual-shipment-proof",
+    ),
     path("fedex/track/", FedexTrackView.as_view(), name="fedex-track"),
     path("fedex/rates/", FedexRatesView.as_view(), name="fedex-rates"),
     path("fedex/addresses/", FedexSavedAddressesView.as_view(), name="fedex-addresses"),
+    path("fedex/payers/", FedexSavedPayersView.as_view(), name="fedex-payers"),
     re_path(
         r"^fedex/preferences/(?P<cb_number>S\d{9})/$",
         FedexNotificationPreferencesView.as_view(),
