@@ -1,6 +1,7 @@
 export function isManualQuote(quote: { freight: string; quote_title: string } | undefined): boolean {
-  return Boolean(quote && (
-    quote.freight?.trim().toLowerCase() === "on board courier (obc)" ||
-    quote.quote_title?.trim().toLowerCase() === "hand carry & ground expedite"
-  ));
+  if (!quote) return false;
+  const normalize = (value: string) =>
+    value.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+  return normalize(quote.freight).includes("on board courier (obc)") ||
+    normalize(quote.quote_title).includes("hand carry & ground expedite");
 }

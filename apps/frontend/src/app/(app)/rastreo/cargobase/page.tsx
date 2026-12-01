@@ -305,7 +305,12 @@ export default function RastreoCargobasePage() {
     }
 
     if (quotesResult.status === "fulfilled") {
-      setQuotes(quotesResult.value);
+      const loadedQuotes = quotesResult.value;
+      setQuotes(loadedQuotes);
+      const specialQuotes = loadedQuotes.filter(isManualQuote);
+      if (specialQuotes.length === 1) {
+        setSelectedQuote(specialQuotes[0].quote_reference);
+      }
     } else {
       setQuotesError(
         quotesResult.reason instanceof Error
@@ -323,12 +328,18 @@ export default function RastreoCargobasePage() {
     await search(requestId);
   }
 
-  const currentQuote = quotes.find((quote) => quote.quote_reference === selectedQuote);
-  const specialQuote = isManualQuote(currentQuote);
+  const specialQuotes = quotes.filter(isManualQuote);
+  const selectedSpecialQuote = specialQuotes.find(
+    (quote) => quote.quote_reference === selectedQuote
+  );
+  const specialQuote = selectedSpecialQuote ?? (
+    specialQuotes.length === 1 ? specialQuotes[0] : undefined
+  );
+  const hasSpecialQuote = specialQuotes.length > 0;
   const savedManual = manualShipments.find((shipment) => shipment.cb_number === searchedId);
 
-  async function saveManualShipment() {
-    if (!currentQuote || !specialQuote || !result) return;
+  async function saveManualShipment(quote = specialQuote) {
+    if (!quote || !isManualQuote(quote) || !result) return;
     setManualBusy(true);
     setManualError("");
     setManualNotice("");
@@ -338,9 +349,9 @@ export default function RastreoCargobasePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           cb_number: searchedId,
-          quote_reference: currentQuote.quote_reference,
-          freight: currentQuote.freight ?? "",
-          quote_title: currentQuote.quote_title ?? "",
+          quote_reference: quote.quote_reference,
+          freight: quote.freight ?? "",
+          quote_title: quote.quote_title ?? "",
         }),
       });
       const data = await response.json();
@@ -515,6 +526,13 @@ export default function RastreoCargobasePage() {
             <h2 className="font-semibold">Quotes ({quotes.length})</h2>
             <span className={muted}>{searchedId}</span>
           </div>
+          {hasSpecialQuote && !savedManual && (
+            <p role="status" className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+              Quote OBC / Hand Carry detectada. No se generará una guía de carrier.
+              Usa «Guardar CB sin carrier» en la fila correspondiente; solo quedará
+              disponible la descarga del PDF.
+            </p>
+          )}
 
           {quotesError ? (
             <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
@@ -567,22 +585,32 @@ export default function RastreoCargobasePage() {
                           </span>
                         </td>
                         <td className="py-2 text-right">
-                          {/* TODO fase 2: continuar al resumen del envío */}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setSelectedQuote(
-                                selected ? null : quote.quote_reference
-                              )
-                            }
-                            className={`h-8 rounded-lg px-3 text-xs font-semibold transition ${
-                              selected
-                                ? "bg-[#C1374A] text-white"
-                                : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-white/20 dark:bg-white/10 dark:text-white"
-                            }`}
-                          >
-                            {selected ? "Seleccionada" : "Seleccionar"}
-                          </button>
+                          {isManualQuote(quote) ? savedManual ? (
+                            <span className="text-xs font-semibold text-emerald-700">CB guardado</span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!manualReady || manualBusy}
+                              onClick={() => void saveManualShipment(quote)}
+                              className="h-8 rounded-lg bg-[#C1374A] px-3 text-xs font-semibold text-white disabled:opacity-50"
+                            >
+                              {manualBusy ? "Guardando..." : "Guardar CB sin carrier"}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSelectedQuote(selected ? null : quote.quote_reference)
+                              }
+                              className={`h-8 rounded-lg px-3 text-xs font-semibold transition ${
+                                selected
+                                  ? "bg-[#C1374A] text-white"
+                                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-white/20 dark:bg-white/10 dark:text-white"
+                              }`}
+                            >
+                              {selected ? "Seleccionada" : "Seleccionar"}
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -631,7 +659,7 @@ export default function RastreoCargobasePage() {
               <button
                 key={carrier.id}
                 type="button"
-                disabled={!manualReady || manualBusy || Boolean(savedManual) || specialQuote || !availability?.[carrier.id as "fedex" | "dhl" | "skydropx"]}
+                disabled={!manualReady || manualBusy || Boolean(savedManual) || hasSpecialQuote || !availability?.[carrier.id as "fedex" | "dhl" | "skydropx"]}
                 onClick={() => void onCreateShipment(carrier)}
                 className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/20 dark:bg-white/10 dark:text-white"
               >
@@ -640,12 +668,6 @@ export default function RastreoCargobasePage() {
               </button>
             ))}
 
-            {specialQuote && !savedManual && (
-              <button type="button" disabled={!manualReady || manualBusy} onClick={() => void saveManualShipment()}
-                className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold disabled:opacity-40">
-                {manualBusy ? "Guardando..." : "Guardar CB sin carrier"}
-              </button>
-            )}
             {savedManual && <p className="self-center text-sm">CB guardado sin carrier.</p>}
             <button
               type="button"
