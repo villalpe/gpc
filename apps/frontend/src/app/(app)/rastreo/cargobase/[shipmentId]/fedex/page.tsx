@@ -457,7 +457,7 @@ export default function FedexShipmentReviewPage() {
       setCreated(shipment);
       setNotice(
       shipment.status === "created"
-        ? `FedEx creó el envío. Revisa la guía y la etiqueta antes de enviar el correo.${isUsCanada ? " Verifica también en FedEx que la factura comercial esté asociada." : ""}`
+        ? `FedEx creó el envío. Revisa la guía y la etiqueta antes de enviar el correo.${isUsCanada ? " La API de sandbox aceptó la factura comercial y la asoció al envío; revisa que la etiqueta muestre ETD. Esto no confirma el despacho aduanal real." : ""}`
         : "La respuesta de FedEx requiere verificación. El CB quedó bloqueado para evitar duplicados."
       );
     } catch (reason) {
