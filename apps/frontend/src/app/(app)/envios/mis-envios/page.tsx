@@ -5,6 +5,7 @@ import Link from "next/link";
 import FedexCreationNotification, { type NotificationStatus } from "@/components/tracking/FedexCreationNotification";
 import FedexLabelEmail from "@/components/tracking/FedexLabelEmail";
 import ManualShipmentHistory, { type ManualShipment } from "@/components/tracking/ManualShipmentHistory";
+import GmailConversationSearch from "@/components/tracking/GmailConversationSearch";
 import { routeKind, type RouteKind } from "@/lib/shipments/route-kind";
 import {
   AlertCircle,
@@ -679,6 +680,13 @@ export default function MisEnviosPage() {
             </div>
           )}
         </section>}
+        {showFedex && (
+          <GmailConversationSearch
+            shipments={filteredFedex
+              .filter((shipment) => shipment.status === "created" && shipment.labels.length > 0)
+              .map(({ id, cb_number }) => ({ id, cb_number }))}
+          />
+        )}
         {showManual && (
           <>
             {manualError && <p role="alert" className="text-sm text-rose-700">{manualError}</p>}

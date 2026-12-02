@@ -37,8 +37,9 @@ async function authorizedFetch(method: HttpMethod, path: string, body?: unknown)
     path.startsWith("/integrations/fedex/preferences/") ||
     path.startsWith("/integrations/fedex/shipments/") ||
     path.startsWith("/integrations/cargobase/manual-shipments/");
+  const gmailPath = path.startsWith("/integrations/gmail/");
 
-  if (needsCompany && !companyId) {
+  if ((needsCompany || gmailPath) && !companyId) {
     return new Response(JSON.stringify({ detail: "Missing company cookie" }), {
       status: 401,
       headers: { "Content-Type": "application/json" },

@@ -54,6 +54,31 @@ class FedexSavedPayer(models.Model):
         ordering = ["-created_at", "-id"]
 
 
+class GmailConnection(models.Model):
+    company = models.ForeignKey("companies.Company", on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    email_address = models.EmailField()
+    encrypted_refresh_token = models.BinaryField()
+    connected_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "user"], name="gmail_connection_company_user"
+            )
+        ]
+
+
+class GmailOAuthAttempt(models.Model):
+    company = models.ForeignKey("companies.Company", on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    state_hash = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class FedexNotificationPreferences(models.Model):
     company = models.ForeignKey("companies.Company", on_delete=models.CASCADE)
     cb_number = models.CharField(max_length=10)
