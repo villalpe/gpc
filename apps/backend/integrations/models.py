@@ -59,6 +59,7 @@ class GmailConnection(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     email_address = models.EmailField()
     encrypted_refresh_token = models.BinaryField()
+    scopes = models.CharField(max_length=500, blank=True, default="")
     connected_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -66,6 +67,44 @@ class GmailConnection(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["company", "user"], name="gmail_connection_company_user"
+            )
+        ]
+
+
+class GmailReply(models.Model):
+    class Status(models.TextChoices):
+        SENDING = "sending", "Enviando"
+        SENT = "sent", "Enviado"
+        UNCERTAIN = "uncertain", "Resultado por verificar"
+        FAILED = "failed", "Rechazado"
+
+    company = models.ForeignKey("companies.Company", on_delete=models.CASCADE)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+        related_name="gmail_replies",
+    )
+    shipment = models.ForeignKey(
+        "FedexShipment", on_delete=models.CASCADE, related_name="gmail_replies"
+    )
+    cb_number = models.CharField(max_length=10)
+    sender_email = models.EmailField()
+    thread_id = models.CharField(max_length=64)
+    source_message_id = models.CharField(max_length=64)
+    to_addresses = models.JSONField(default=list)
+    cc_addresses = models.JSONField(default=list)
+    status = models.CharField(max_length=20, choices=Status.choices)
+    gmail_message_id = models.CharField(max_length=64, blank=True, default="")
+    error_detail = models.CharField(max_length=250, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["shipment"],
+                condition=models.Q(status__in=["sending", "sent", "uncertain"]),
+                name="gmail_reply_active_shipment",
             )
         ]
 

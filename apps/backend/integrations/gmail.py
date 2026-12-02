@@ -26,7 +26,9 @@ logger = logging.getLogger(__name__)
 GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GMAIL_API_URL = "https://gmail.googleapis.com/gmail/v1"
-GMAIL_SCOPES = ("https://www.googleapis.com/auth/gmail.readonly",)
+GMAIL_READ_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
+GMAIL_SCOPES = (GMAIL_READ_SCOPE, GMAIL_SEND_SCOPE)
 OAUTH_TIMEOUT = 20
 MAX_SEARCH_THREADS = 10
 MAX_THREAD_MESSAGES = 50
@@ -71,6 +73,7 @@ class GmailConnectionView(APIView):
         return Response({
             "connected": bool(connection),
             "email_address": connection.email_address if connection else "",
+            "can_send": bool(connection) and GMAIL_SEND_SCOPE in connection.scopes.split(),
         })
 
 
@@ -175,6 +178,8 @@ class GmailOAuthCallbackView(APIView):
                     {"detail": "No se pudo confirmar la cuenta Gmail autorizada."}, status=502
                 )
             encrypted = _cipher().encrypt(refresh_token.encode("utf-8"))
+            granted = tokens.get("scope")
+            granted_scopes = granted if isinstance(granted, str) else ""
         except requests.Timeout:
             logger.warning("Gmail OAuth timed out for user %s.", request.user.pk)
             return Response(
@@ -199,6 +204,7 @@ class GmailOAuthCallbackView(APIView):
             defaults={
                 "email_address": email_address,
                 "encrypted_refresh_token": encrypted,
+                "scopes": granted_scopes[:500],
             },
         )
         return Response({"connected": True, "email_address": email_address})

@@ -43,22 +43,31 @@ are encrypted in the database, shared only with authorized company operators,
 and displayed by name and last four characters. MYACCOUNT uses the configured
 `FEDEX_ACCOUNT_NUMBER`; the FedEx API receives the `SENDER` payment type.
 
-Gmail search is a read-only local test. Configure the backend environment with
+Gmail search and in-thread replies are a local test. Configure the backend environment with
 `GOOGLE_GMAIL_CLIENT_ID`, `GOOGLE_GMAIL_CLIENT_SECRET`,
 `GOOGLE_GMAIL_REDIRECT_URI=http://localhost:3000/api/gmail/oauth/callback`,
 and `GOOGLE_GMAIL_TOKEN_ENCRYPTION_KEY`. Generate the latter with
 `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
 and keep it private and stable. The Google OAuth web client must have the exact
-redirect URI above, and the Gmail API must be enabled. OAuth requests only
-`https://www.googleapis.com/auth/gmail.readonly`; each operator connects their
+redirect URI above, and the Gmail API must be enabled. OAuth requests
+`gmail.readonly` and `gmail.send`; connections authorized before the send
+scope was added must be reconnected. Each operator connects their
 own Gmail account. Refresh tokens are encrypted at rest per company and user.
 Search accepts a CB number and queries Gmail by subject, returning only
 matching message headers and a short snippet so the operator can select the
-message and verify To/Cc. The integration does not send, modify, or store email
-content. Keep the Google OAuth app in Testing and limit it to authorized test
+message and verify To/Cc. The integration does not store email content. Keep the Google OAuth app in Testing and limit it to authorized test
 users; this restricted Gmail scope may require Google's app verification and
-security assessment before production use. Sending replies and attaching
-labels are not implemented.
+security assessment before production use. In Testing, refresh tokens expire
+after about 7 days.
+
+`GET /integrations/gmail/reply/preview/` and `POST /integrations/gmail/reply/`
+reply inside the selected message's thread (`threadId`, `In-Reply-To`,
+`References`, matching `Re:` subject) attaching the stored FedEx label PDFs. The
+backend re-reads the selected message, so recipients may only be removed, never
+added beyond the original From/Reply-To/To/Cc. Each reply is recorded in
+`GmailReply`; one sent or uncertain reply per shipment blocks another send, and
+a timeout or Gmail 5xx is stored as `uncertain` (verify in Gmail Sent before
+clearing it in the admin).
 
 An operator can save a Cargobase CB without a carrier if a quote's freight
 contains `On board courier (OBC)` or its title contains

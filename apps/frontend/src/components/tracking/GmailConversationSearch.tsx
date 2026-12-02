@@ -14,11 +14,26 @@ type Message = {
   snippet: string;
 };
 
+type Preview = {
+  thread_id: string;
+  subject: string;
+  to: string[];
+  cc: string[];
+  body: string;
+  attachments: string[];
+  existing_reply: { status: string } | null;
+};
+
 type Thread = { id: string; messages: Message[] };
 type Shipment = { id: number; cb_number: string };
 
 export default function GmailConversationSearch({ shipments }: { shipments: Shipment[] }) {
   const [connected, setConnected] = useState(false);
+  const [canSend, setCanSend] = useState(false);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [sending, setSending] = useState(false);
   const [email, setEmail] = useState("");
   const [loadingConnection, setLoadingConnection] = useState(true);
   const [connecting, setConnecting] = useState(false);
@@ -52,6 +67,7 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
       .then((data) => {
         if (!active) return;
         setConnected(Boolean(data.connected));
+        setCanSend(Boolean(data.can_send));
         setEmail(typeof data.email_address === "string" ? data.email_address : "");
         if (callbackConnected && data.connected) {
           setNotice("Cuenta Gmail conectada para esta empresa y tu usuario.");
@@ -125,6 +141,7 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
     setNotice("");
     setThreads([]);
     setSelectedMessage(null);
+    setPreview(null);
     try {
       const response = await fetch(
         `/api/gmail/search?cb_number=${encodeURIComponent(shipment.cb_number)}`,
@@ -140,17 +157,87 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
     }
   }
 
+  async function selectMessage(message: Message) {
+    setSelectedMessage(message);
+    setPreview(null);
+    setRemoved([]);
+    setError("");
+    setNotice("");
+    if (!selectedShipment || !canSend) return;
+    setLoadingPreview(true);
+    try {
+      const response = await fetch(
+        `/api/gmail/reply/preview?cb_number=${encodeURIComponent(selectedShipment.cb_number)}` +
+          `&message_id=${encodeURIComponent(message.id)}`,
+        { cache: "no-store" }
+      );
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "No se pudo preparar la respuesta.");
+      setPreview(data);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "No se pudo preparar la respuesta.");
+    } finally {
+      setLoadingPreview(false);
+    }
+  }
+
+  async function sendReply() {
+    if (!selectedShipment || !selectedMessage || !preview) return;
+    const to = preview.to.filter((address) => !removed.includes(address));
+    const cc = preview.cc.filter((address) => !removed.includes(address));
+    if (to.length === 0) {
+      setError("Debe quedar al menos un destinatario en Para.");
+      return;
+    }
+    const confirmed = window.confirm(
+      `Se enviará un correo real dentro de la conversación.\n\nPara: ${to.join(", ")}\n` +
+        `CC: ${cc.join(", ") || "—"}\n\n¿Enviar la guía y etiquetas?`
+    );
+    if (!confirmed) return;
+    setSending(true);
+    setError("");
+    try {
+      const response = await fetch("/api/gmail/reply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cb_number: selectedShipment.cb_number,
+          message_id: selectedMessage.id,
+          to,
+          cc,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "No se pudo enviar la respuesta.");
+      setNotice("Respuesta enviada dentro de la conversación de Gmail.");
+      setPreview({ ...preview, existing_reply: { status: "sent" } });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "No se pudo enviar la respuesta.");
+    } finally {
+      setSending(false);
+    }
+  }
+
   return (
     <section className="space-y-4 rounded-2xl border border-slate-300 bg-white p-4 shadow-md dark:border-white/15 dark:bg-white/[0.06] sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-lg font-bold">Buscar conversación en Gmail</h3>
           <p className="text-sm text-slate-600 dark:text-white/70">
-            Búsqueda de solo lectura por CB en el asunto. Esta prueba no envía ni modifica correos.
+            Busca el CB en el asunto y responde dentro de la conversación con la guía y las etiquetas.
+            El correo se envía desde tu Gmail solo después de que confirmes los destinatarios.
           </p>
         </div>
         {connected ? (
-          <span className="text-sm">Conectado: <strong>{email}</strong></span>
+          <span className="flex flex-wrap items-center gap-2 text-sm">
+            Conectado: <strong>{email}</strong>
+            {!canSend && (
+              <button type="button" onClick={() => void connect()} disabled={connecting}
+                className="rounded-lg border border-[#C1374A] px-3 py-1 text-xs font-semibold text-[#C1374A] disabled:opacity-50">
+                {connecting ? "Abriendo Google..." : "Autorizar envío"}
+              </button>
+            )}
+          </span>
         ) : (
           <button type="button" onClick={() => void connect()}
             disabled={loadingConnection || connecting}
@@ -191,7 +278,7 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
               <span className="flex items-start gap-2">
                 <input type="radio" name={`gmail-message-${selectedShipment?.id}`}
                   checked={selectedMessage?.id === message.id}
-                  onChange={() => setSelectedMessage(message)} />
+                  onChange={() => void selectMessage(message)} />
                 <span className="min-w-0">
                   <strong>{message.subject || "(sin asunto)"}</strong>
                   <span className="block text-xs text-slate-500">{message.date} · De: {message.from}</span>
@@ -204,10 +291,56 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
         </article>
       ))}
 
-      {selectedMessage && (
-        <div role="status" className="rounded-lg bg-sky-50 p-3 text-sm text-sky-900 dark:bg-sky-500/10 dark:text-sky-100">
-          Mensaje seleccionado para preparar la respuesta. Revisa Para y CC arriba.
-          El envío de la respuesta con etiquetas aún no está habilitado.
+      {selectedMessage && !canSend && (
+        <div role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          Tu conexión solo permite leer. Usa “Autorizar envío” para poder responder en la conversación.
+        </div>
+      )}
+
+      {selectedMessage && canSend && loadingPreview && (
+        <p className="text-sm">Preparando respuesta...</p>
+      )}
+
+      {selectedMessage && preview && (
+        <div className="space-y-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950 dark:border-sky-400/30 dark:bg-sky-500/10 dark:text-sky-100">
+          <h4 className="font-semibold">Respuesta: {preview.subject}</h4>
+          {preview.existing_reply && (
+            <p role="alert" className="rounded-lg bg-amber-100 p-2 text-amber-900">
+              {preview.existing_reply.status === "sent"
+                ? "Ya se envió una respuesta para esta guía."
+                : "Hay una respuesta pendiente de verificar en Gmail (revisa Enviados)."}
+            </p>
+          )}
+          {([["Para", preview.to], ["CC", preview.cc]] as const).map(([label, list]) => (
+            <div key={label}>
+              <strong>{label}:</strong>
+              {list.length === 0 && " —"}
+              <ul className="mt-1 flex flex-wrap gap-2">
+                {list.map((address) => {
+                  const isRemoved = removed.includes(address);
+                  return (
+                    <li key={address} className={`flex items-center gap-2 rounded-full border px-3 py-1 ${isRemoved ? "line-through opacity-50" : ""}`}>
+                      {address}
+                      <button type="button" aria-label={`${isRemoved ? "Restaurar" : "Quitar"} ${address}`}
+                        onClick={() => setRemoved((current) => isRemoved
+                          ? current.filter((item) => item !== address)
+                          : [...current, address])}
+                        className="font-bold">
+                        {isRemoved ? "+" : "×"}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+          <pre className="whitespace-pre-wrap rounded-lg bg-white/70 p-3 font-sans dark:bg-white/10">{preview.body}</pre>
+          <p>Adjuntos: {preview.attachments.join(", ")}</p>
+          <button type="button" onClick={() => void sendReply()}
+            disabled={sending || Boolean(preview.existing_reply)}
+            className="rounded-xl bg-[#C1374A] px-4 py-2 font-semibold text-white disabled:opacity-50">
+            {sending ? "Enviando..." : "Enviar respuesta en la conversación"}
+          </button>
         </div>
       )}
     </section>

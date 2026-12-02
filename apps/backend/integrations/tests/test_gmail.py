@@ -46,7 +46,10 @@ class GmailIntegrationTests(TestCase):
         response = GmailOAuthStartView.as_view()(self.request("post"))
         self.assertEqual(response.status_code, 200)
         params = parse_qs(urlparse(response.data["authorization_url"]).query)
-        self.assertEqual(params["scope"], ["https://www.googleapis.com/auth/gmail.readonly"])
+        self.assertEqual(params["scope"], [
+            "https://www.googleapis.com/auth/gmail.readonly "
+            "https://www.googleapis.com/auth/gmail.send"
+        ])
         self.assertEqual(
             params["redirect_uri"], ["http://localhost:3000/api/gmail/oauth/callback"]
         )

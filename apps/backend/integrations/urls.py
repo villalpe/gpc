@@ -2,6 +2,7 @@ from django.urls import path, re_path
 
 from .fedex_payers import FedexSavedPayersView
 from .gmail import GmailConnectionView, GmailOAuthCallbackView, GmailOAuthStartView, GmailSearchView
+from .gmail_reply import GmailReplyPreviewView, GmailReplySendView
 from .manual_shipments import ManualShipmentProofView, ManualShipmentView
 from .views import (
     FedexCreateShipmentView,
@@ -21,6 +22,8 @@ urlpatterns = [
     path("gmail/oauth/start/", GmailOAuthStartView.as_view(), name="gmail-oauth-start"),
     path("gmail/oauth/callback/", GmailOAuthCallbackView.as_view(), name="gmail-oauth-callback"),
     path("gmail/search/", GmailSearchView.as_view(), name="gmail-search"),
+    path("gmail/reply/preview/", GmailReplyPreviewView.as_view(), name="gmail-reply-preview"),
+    path("gmail/reply/", GmailReplySendView.as_view(), name="gmail-reply"),
     path("cargobase/manual-shipments/", ManualShipmentView.as_view(), name="manual-shipments"),
     path(
         "cargobase/manual-shipments/<int:shipment_id>/proof/",
