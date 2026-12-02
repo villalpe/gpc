@@ -33,7 +33,14 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
     let active = true;
     const url = new URL(window.location.href);
     const callbackConnected = url.searchParams.get("gmail_connected") === "1";
-    const callbackFailed = url.searchParams.has("gmail_error");
+    const callbackError = url.searchParams.get("gmail_error");
+    let oauthWasPending = false;
+    try {
+      oauthWasPending = sessionStorage.getItem("gmail_oauth_pending") === "1";
+      sessionStorage.removeItem("gmail_oauth_pending");
+    } catch {
+      oauthWasPending = false;
+    }
     fetch("/api/gmail/connection", { cache: "no-store" })
       .then(async (response) => {
         const data = await response.json();
@@ -48,8 +55,23 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
         setEmail(typeof data.email_address === "string" ? data.email_address : "");
         if (callbackConnected && data.connected) {
           setNotice("Cuenta Gmail conectada para esta empresa y tu usuario.");
-        } else if (callbackFailed) {
-          setError("No se pudo conectar Gmail. Revisa la autorización e inténtalo de nuevo.");
+        } else if (callbackConnected && !data.connected) {
+          setError(
+            "Google autorizó la cuenta, pero GPC no guardó la conexión. " +
+            "Confirma que aplicaste `python manage.py migrate` y revisa el log del backend."
+          );
+        } else if (callbackError) {
+          setError(
+            callbackError === "authorization_denied"
+              ? "Se canceló la autorización de Gmail."
+              : "Google regresó un error de autorización. Revisa la configuración OAuth del backend."
+          );
+        } else if (oauthWasPending) {
+          setError(
+            "La autorización regresó sin completar el callback de GPC. " +
+            "Verifica que la URL de retorno registrada sea exactamente " +
+            "http://localhost:3000/api/gmail/oauth/callback."
+          );
         }
       })
       .catch((reason: unknown) => {
@@ -83,6 +105,11 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
       const data = await response.json();
       if (!response.ok || typeof data.authorization_url !== "string") {
         throw new Error(data.detail || "No se pudo iniciar la autorización de Gmail.");
+      }
+      try {
+        sessionStorage.setItem("gmail_oauth_pending", "1");
+      } catch {
+        throw new Error("No se pudo preparar la sesión de autorización. Permite almacenamiento local e inténtalo de nuevo.");
       }
       window.location.assign(data.authorization_url);
     } catch (reason) {
