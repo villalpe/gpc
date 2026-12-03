@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { X } from "lucide-react";
 
 type Message = {
   id: string;
@@ -27,7 +28,15 @@ type Preview = {
 type Thread = { id: string; messages: Message[] };
 type Shipment = { id: number; cb_number: string };
 
-export default function GmailConversationSearch({ shipments }: { shipments: Shipment[] }) {
+export default function GmailConversationSearch({
+  shipment,
+  onClose,
+  autoSearch = true,
+}: {
+  shipment: Shipment;
+  onClose?: () => void;
+  autoSearch?: boolean;
+}) {
   const [connected, setConnected] = useState(false);
   const [canSend, setCanSend] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -37,10 +46,10 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
   const [email, setEmail] = useState("");
   const [loadingConnection, setLoadingConnection] = useState(true);
   const [connecting, setConnecting] = useState(false);
-  const [selectedShipment, setSelectedShipment] = useState<Shipment | null>(null);
   const [searching, setSearching] = useState(false);
   const [threads, setThreads] = useState<Thread[]>([]);
   const [selectedMessage, setSelectedMessage] = useState<Message | null>(null);
+  const [hasSearched, setHasSearched] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -117,7 +126,11 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
     setConnecting(true);
     setError("");
     try {
-      const response = await fetch("/api/gmail/oauth/start", { method: "POST" });
+      const response = await fetch("/api/gmail/oauth/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ return_to: window.location.pathname }),
+      });
       const data = await response.json();
       if (!response.ok || typeof data.authorization_url !== "string") {
         throw new Error(data.detail || "No se pudo iniciar la autorización de Gmail.");
@@ -134,14 +147,14 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
     }
   }
 
-  async function search(shipment: Shipment) {
-    setSelectedShipment(shipment);
+  const search = useCallback(async () => {
     setSearching(true);
     setError("");
     setNotice("");
     setThreads([]);
     setSelectedMessage(null);
     setPreview(null);
+    setHasSearched(true);
     try {
       const response = await fetch(
         `/api/gmail/search?cb_number=${encodeURIComponent(shipment.cb_number)}`,
@@ -155,7 +168,16 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
     } finally {
       setSearching(false);
     }
-  }
+  }, [shipment.cb_number]);
+
+  useEffect(() => {
+    if (!connected || !autoSearch || hasSearched) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void search();
+    });
+    return () => { active = false; };
+  }, [autoSearch, connected, hasSearched, search]);
 
   async function selectMessage(message: Message) {
     setSelectedMessage(message);
@@ -163,11 +185,11 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
     setRemoved([]);
     setError("");
     setNotice("");
-    if (!selectedShipment || !canSend) return;
+    if (!canSend) return;
     setLoadingPreview(true);
     try {
       const response = await fetch(
-        `/api/gmail/reply/preview?cb_number=${encodeURIComponent(selectedShipment.cb_number)}` +
+        `/api/gmail/reply/preview?cb_number=${encodeURIComponent(shipment.cb_number)}` +
           `&message_id=${encodeURIComponent(message.id)}`,
         { cache: "no-store" }
       );
@@ -182,7 +204,7 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
   }
 
   async function sendReply() {
-    if (!selectedShipment || !selectedMessage || !preview) return;
+    if (!selectedMessage || !preview) return;
     const to = preview.to.filter((address) => !removed.includes(address));
     const cc = preview.cc.filter((address) => !removed.includes(address));
     if (to.length === 0) {
@@ -201,7 +223,7 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          cb_number: selectedShipment.cb_number,
+          cb_number: shipment.cb_number,
           message_id: selectedMessage.id,
           to,
           cc,
@@ -222,52 +244,50 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
     <section className="space-y-4 rounded-2xl border border-slate-300 bg-white p-4 shadow-md dark:border-white/15 dark:bg-white/[0.06] sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-lg font-bold">Buscar conversación en Gmail</h3>
+          <h3 className="text-lg font-bold">Conversaciones de Gmail · {shipment.cb_number}</h3>
           <p className="text-sm text-slate-600 dark:text-white/70">
             Busca el CB en el asunto y responde dentro de la conversación con la guía y las etiquetas.
             El correo se envía desde tu Gmail solo después de que confirmes los destinatarios.
           </p>
         </div>
-        {connected ? (
-          <span className="flex flex-wrap items-center gap-2 text-sm">
-            Conectado: <strong>{email}</strong>
-            {!canSend && (
-              <button type="button" onClick={() => void connect()} disabled={connecting}
-                className="rounded-lg border border-[#C1374A] px-3 py-1 text-xs font-semibold text-[#C1374A] disabled:opacity-50">
-                {connecting ? "Abriendo Google..." : "Autorizar envío"}
-              </button>
-            )}
-          </span>
-        ) : (
-          <button type="button" onClick={() => void connect()}
-            disabled={loadingConnection || connecting}
-            className="rounded-xl bg-[#C1374A] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-            {connecting ? "Abriendo Google..." : "Conectar mi Gmail"}
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {connected && (
+            <span className="hidden text-sm sm:inline">Conectado: <strong>{email}</strong></span>
+          )}
+          {connected && !canSend ? (
+            <button type="button" onClick={() => void connect()} disabled={connecting}
+              className="rounded-lg border border-[#C1374A] px-3 py-2 text-xs font-semibold text-[#C1374A] disabled:opacity-50">
+              {connecting ? "Abriendo Google..." : "Autorizar envío"}
+            </button>
+          ) : !connected && (
+            <button type="button" onClick={() => void connect()}
+              disabled={loadingConnection || connecting}
+              className="rounded-xl bg-[#C1374A] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+              {connecting ? "Abriendo Google..." : "Conectar mi Gmail"}
+            </button>
+          )}
+          {connected && (
+            <button type="button" onClick={() => void search()} disabled={searching}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50 dark:border-white/20">
+              {searching ? "Buscando..." : "Buscar de nuevo"}
+            </button>
+          )}
+          {onClose && (
+            <button type="button" onClick={onClose} aria-label="Cerrar conversaciones de Gmail"
+              className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/10 dark:hover:text-white">
+              <X className="h-5 w-5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
       {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
-
-      {connected && shipments.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {shipments.map((shipment) => (
-            <button type="button" key={shipment.id} disabled={searching}
-              onClick={() => void search(shipment)}
-              className={`rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50 ${
-                selectedShipment?.id === shipment.id
-                  ? "border-[#C1374A] bg-rose-50 text-[#C1374A]"
-                  : "border-slate-300 dark:border-white/20"
-              }`}>
-              {searching && selectedShipment?.id === shipment.id ? "Buscando..." : `Buscar ${shipment.cb_number}`}
-            </button>
-          ))}
-        </div>
+      {connected && !hasSearched && !searching && (
+        <p className="text-sm">Presiona “Buscar de nuevo” para consultar el hilo del CB.</p>
       )}
-
-      {selectedShipment && !searching && threads.length === 0 && !error && (
-        <p className="text-sm">No se encontraron conversaciones con {selectedShipment.cb_number} en el asunto.</p>
+      {hasSearched && !searching && threads.length === 0 && !error && (
+        <p className="text-sm">No se encontraron conversaciones con {shipment.cb_number} en el asunto.</p>
       )}
 
       {threads.map((thread) => (
@@ -276,7 +296,7 @@ export default function GmailConversationSearch({ shipments }: { shipments: Ship
           {thread.messages.map((message) => (
             <label key={message.id} className="block cursor-pointer rounded-lg border border-slate-200 p-3 text-sm dark:border-white/10">
               <span className="flex items-start gap-2">
-                <input type="radio" name={`gmail-message-${selectedShipment?.id}`}
+                <input type="radio" name={`gmail-message-${shipment.id}`}
                   checked={selectedMessage?.id === message.id}
                   onChange={() => void selectMessage(message)} />
                 <span className="min-w-0">

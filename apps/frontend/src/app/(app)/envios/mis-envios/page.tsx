@@ -141,6 +141,7 @@ export default function MisEnviosPage() {
   const [fedexError, setFedexError] = useState("");
   const [canResolveFedex, setCanResolveFedex] = useState(false);
   const [canNotifyFedex, setCanNotifyFedex] = useState(false);
+  const [gmailShipmentId, setGmailShipmentId] = useState<number | null>(null);
   const [routeFilter, setRouteFilter] = useState<RouteKind>("national");
   const [carrierFilter, setCarrierFilter] = useState("");
   const [manualShipments, setManualShipments] = useState<ManualShipment[]>([]);
@@ -248,6 +249,26 @@ export default function MisEnviosPage() {
       active = false;
     };
   }, [load, loadFedex, loadManual]);
+
+  useEffect(() => {
+    let active = true;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("gmail_connected") && !url.searchParams.has("gmail_error")) {
+      return () => { active = false; };
+    }
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const storedId = sessionStorage.getItem("gpc-gmail-shipment-id");
+        const shipmentId = Number(storedId);
+        if (Number.isInteger(shipmentId) && shipmentId > 0) setGmailShipmentId(shipmentId);
+        sessionStorage.removeItem("gpc-gmail-shipment-id");
+      } catch {
+        setFedexError("No se pudo restaurar la conversación seleccionada después de autorizar Gmail.");
+      }
+    });
+    return () => { active = false; };
+  }, []);
 
   const filteredShipments = shipments.filter((shipment) =>
     routeKind(shipment.origin?.country_code, shipment.destination?.country_code) === routeFilter &&
@@ -580,7 +601,27 @@ export default function MisEnviosPage() {
                   {filteredFedex.map((shipment) => (
                     <tr key={shipment.id}>
                       <td className="px-3 py-3">
-                        <strong>{shipment.cb_number}</strong>
+                        {shipment.status === "created" && shipment.labels.length > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = gmailShipmentId === shipment.id ? null : shipment.id;
+                              setGmailShipmentId(next);
+                              try {
+                                if (next === null) sessionStorage.removeItem("gpc-gmail-shipment-id");
+                                else sessionStorage.setItem("gpc-gmail-shipment-id", String(next));
+                              } catch {
+                                setFedexError("No se pudo guardar la conversación seleccionada en este navegador.");
+                              }
+                            }}
+                            aria-expanded={gmailShipmentId === shipment.id}
+                            className="font-semibold text-[#C1374A] underline decoration-dotted underline-offset-2"
+                          >
+                            {shipment.cb_number}
+                          </button>
+                        ) : (
+                          <strong>{shipment.cb_number}</strong>
+                        )}
                         <p className="text-xs text-slate-500 dark:text-white/60">{formatDate(shipment.created_at)}</p>
                       </td>
                       <td className="px-3 py-3">
@@ -679,14 +720,25 @@ export default function MisEnviosPage() {
               </table>
             </div>
           )}
+
+          {gmailShipmentId !== null && (() => {
+            const shipment = filteredFedex.find((item) => item.id === gmailShipmentId);
+            return shipment ? (
+              <GmailConversationSearch
+                key={shipment.id}
+                shipment={{ id: shipment.id, cb_number: shipment.cb_number }}
+                onClose={() => {
+                  setGmailShipmentId(null);
+                  try {
+                    sessionStorage.removeItem("gpc-gmail-shipment-id");
+                  } catch {
+                    setFedexError("No se pudo limpiar la conversación seleccionada del navegador.");
+                  }
+                }}
+              />
+            ) : null;
+          })()}
         </section>}
-        {showFedex && (
-          <GmailConversationSearch
-            shipments={filteredFedex
-              .filter((shipment) => shipment.status === "created" && shipment.labels.length > 0)
-              .map(({ id, cb_number }) => ({ id, cb_number }))}
-          />
-        )}
         {showManual && (
           <>
             {manualError && <p role="alert" className="text-sm text-rose-700">{manualError}</p>}

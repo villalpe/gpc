@@ -2,9 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { backendPost } from "@/lib/backend-proxy";
 
 function resultRedirect(request: NextRequest, result: string, value: string) {
-  const target = new URL("/envios/mis-envios", request.url);
+  const returnTo = request.cookies.get("gpc_gmail_return_to")?.value;
+  const safeReturnTo = returnTo &&
+    returnTo.startsWith("/") &&
+    !returnTo.startsWith("//") &&
+    !returnTo.includes("\\")
+    ? returnTo
+    : "/envios/mis-envios";
+  const target = new URL(safeReturnTo, request.url);
   target.searchParams.set(result, value);
-  return NextResponse.redirect(target);
+  const response = NextResponse.redirect(target);
+  response.cookies.delete("gpc_gmail_return_to");
+  return response;
 }
 
 export async function GET(request: NextRequest) {

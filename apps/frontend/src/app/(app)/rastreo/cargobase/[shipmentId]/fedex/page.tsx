@@ -20,6 +20,7 @@ import FedexSavedAddresses from "@/components/tracking/FedexSavedAddresses";
 import FedexPayers from "@/components/tracking/FedexPayers";
 import FedexNotificationPreferences from "@/components/tracking/FedexNotificationPreferences";
 import FedexCreationNotification, { type NotificationStatus } from "@/components/tracking/FedexCreationNotification";
+import GmailConversationSearch from "@/components/tracking/GmailConversationSearch";
 
 type CreatedShipment = {
   id: number;
@@ -278,6 +279,30 @@ export default function FedexShipmentReviewPage() {
     };
   }, [cbNumber, validCbNumber]);
 
+  useEffect(() => {
+    let active = true;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("gmail_connected") && !url.searchParams.has("gmail_error")) {
+      return () => { active = false; };
+    }
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const key = `gpc-fedex-created-${cbNumber}`;
+        const stored = sessionStorage.getItem(key);
+        if (!stored) return;
+        const data = JSON.parse(stored) as CreatedShipment;
+        if (data.status === "created" && data.id && Array.isArray(data.labels)) {
+          setCreated(data);
+        }
+        sessionStorage.removeItem(key);
+      } catch {
+        setError("No se pudo recuperar el resultado del envío después de autorizar Gmail.");
+      }
+    });
+    return () => { active = false; };
+  }, [cbNumber]);
+
   function updateParty(
     which: "sender" | "recipient",
     key: keyof FedexParty,
@@ -460,6 +485,13 @@ export default function FedexShipmentReviewPage() {
       }
       const shipment = data as CreatedShipment;
       setCreated(shipment);
+      if (shipment.status === "created") {
+        try {
+          sessionStorage.setItem(`gpc-fedex-created-${cbNumber}`, JSON.stringify(shipment));
+        } catch {
+          setError("El envío se creó, pero el navegador no pudo guardar el resultado para continuar.");
+        }
+      }
       setNotice(
       shipment.status === "created"
         ? `FedEx creó el envío. Revisa la guía y la etiqueta antes de enviar el correo.${isUsCanada ? " La API de sandbox aceptó la factura comercial y la asoció al envío; revisa que la etiqueta muestre ETD. Esto no confirma el despacho aduanal real." : ""}`
@@ -594,6 +626,14 @@ export default function FedexShipmentReviewPage() {
               <Mail className="h-4 w-4" /> {sending ? "Enviando..." : emailSent ? "Correo enviado" : "Enviar correo con guía"}
             </button>
           </div>
+          {created.status === "created" && (
+            <div className="mt-6">
+              <GmailConversationSearch
+                shipment={{ id: created.id, cb_number: cbNumber }}
+                autoSearch
+              />
+            </div>
+          )}
         </section>
       ) : (
         <form onSubmit={createShipment} className="space-y-5">
