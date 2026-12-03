@@ -434,7 +434,11 @@ export default function RastreoCargobasePage() {
       return;
     }
 
-    setNotice(`"${carrier.label}" estará disponible próximamente.`);
+    if (carrier.id === "dhl") {
+      router.push(`/rastreo/cargobase/${encodeURIComponent(searchedId)}/dhl`);
+      return;
+    }
+
   }
 
   return (

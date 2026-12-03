@@ -30,6 +30,7 @@ function empty(email: string): Recipient {
 
 export default function FedexNotificationPreferences({
   cbNumber, senderEmail, recipientEmail, requesterEmail, onRequesterEmailChange, onReadyChange,
+  carrier = "fedex",
 }: {
   cbNumber: string;
   senderEmail: string;
@@ -37,6 +38,7 @@ export default function FedexNotificationPreferences({
   requesterEmail: string;
   onRequesterEmailChange: (email: string) => void;
   onReadyChange: (ready: boolean) => void;
+  carrier?: "fedex" | "dhl";
 }) {
   const [preferences, setPreferences] = useState<Preferences>(() => ({
     sender: empty(senderEmail), recipient: empty(recipientEmail),
@@ -51,7 +53,7 @@ export default function FedexNotificationPreferences({
     let active = true;
     async function load() {
       try {
-        const response = await fetch(`/api/fedex/preferences/${cbNumber}`);
+        const response = await fetch(`/api/${carrier}/preferences/${cbNumber}`);
         const data = await response.json();
         if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "No se pudieron cargar las preferencias.");
         if (active && data.preferences) {
@@ -70,13 +72,13 @@ export default function FedexNotificationPreferences({
     }
     void load();
     return () => { active = false; };
-  }, [cbNumber, onRequesterEmailChange, onReadyChange]);
+  }, [carrier, cbNumber, onRequesterEmailChange, onReadyChange]);
 
   async function save() {
     setSaving(true);
     setMessage("");
     try {
-      const response = await fetch(`/api/fedex/preferences/${cbNumber}`, {
+      const response = await fetch(`/api/${carrier}/preferences/${cbNumber}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(preferences),
@@ -100,10 +102,9 @@ export default function FedexNotificationPreferences({
       </div>
       <div className="space-y-4 p-5">
       <p className="text-sm text-amber-700 dark:text-amber-300">
-        Guarda las preferencias antes de crear la guía. Si seleccionas «Envío ha sido creado»,
-        se enviará un único aviso de prueba a la dirección configurada en el backend, nunca a
-        estos contactos. Los demás avisos aún no se envían. Las etiquetas se envían por separado
-        con el botón manual posterior a la creación. Los correos son independientes de las direcciones.
+        {carrier === "fedex"
+          ? "Guarda las preferencias antes de crear la guía. Si seleccionas «Envío ha sido creado», se enviará un único aviso de prueba a la dirección configurada en el backend, nunca a estos contactos. Los demás avisos aún no se envían. Las etiquetas se envían por separado con el botón manual posterior a la creación. Los correos son independientes de las direcciones."
+          : "Estas preferencias se guardan para DHL, pero por ahora no envían notificaciones ni crean guías."}
       </p>
       {groups.map(({ key, title }) => (
         <fieldset key={key} disabled={loading || loadFailed || saving} className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-white/10">
@@ -126,7 +127,7 @@ export default function FedexNotificationPreferences({
                   setPreferences((current) => ({
                     ...current, [key]: { ...current[key], [eventKey]: event.target.checked },
                   }));
-                }} /> {label}
+                }} /> {carrier === "dhl" ? label.replace("FedEx", "DHL") : label}
             </label>
           ))}
         </fieldset>

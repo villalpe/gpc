@@ -130,6 +130,18 @@ class FedexNotificationPreferences(models.Model):
         ]
 
 
+class DhlNotificationPreferences(models.Model):
+    company = models.ForeignKey("companies.Company", on_delete=models.CASCADE)
+    cb_number = models.CharField(max_length=10)
+    preferences = models.JSONField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["company", "cb_number"], name="dhl_pref_company_cb")
+        ]
+
+
 class FedexShipment(models.Model):
     class Status(models.TextChoices):
         PROCESSING = "processing", "En proceso"

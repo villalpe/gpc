@@ -1,5 +1,6 @@
 from django.urls import path, re_path
 
+from .dhl import DhlNotificationPreferencesView, DhlRatesView
 from .fedex_payers import FedexSavedPayersView
 from .gmail import GmailConnectionView, GmailOAuthCallbackView, GmailOAuthStartView, GmailSearchView
 from .gmail_reply import GmailReplyPreviewView, GmailReplySendView
@@ -18,6 +19,12 @@ from .views import (
 )
 
 urlpatterns = [
+    path("dhl/rates/", DhlRatesView.as_view(), name="dhl-rates"),
+    re_path(
+        r"^dhl/preferences/(?P<cb_number>S\d{9})/$",
+        DhlNotificationPreferencesView.as_view(),
+        name="dhl-preferences",
+    ),
     path("gmail/connection/", GmailConnectionView.as_view(), name="gmail-connection"),
     path("gmail/oauth/start/", GmailOAuthStartView.as_view(), name="gmail-oauth-start"),
     path("gmail/oauth/callback/", GmailOAuthCallbackView.as_view(), name="gmail-oauth-callback"),

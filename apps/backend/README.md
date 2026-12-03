@@ -43,6 +43,19 @@ are encrypted in the database, shared only with authorized company operators,
 and displayed by name and last four characters. MYACCOUNT uses the configured
 `FEDEX_ACCOUNT_NUMBER`; the FedEx API receives the `SENDER` payment type.
 
+DHL Express rating is a separate sandbox integration from DHL tracking. Set
+`DHL_EXPRESS_TEST_API_KEY`, `DHL_EXPRESS_TEST_SECRET_KEY` and
+`DHL_EXPRESS_TEST_ACCOUNT_NUMBER` in the backend environment, using the
+credentials and account authorized for the MyDHL API test environment.
+`DHL_EXPRESS_TIMEOUT_SECONDS` defaults to 20. Do not put credentials in the
+frontend or commit them. The rating endpoint is fixed to
+`https://express.api.dhl.com/mydhlapi/test/rates` and cannot create shipments.
+Operators must supply the origin's local shipment time and UTC offset, specify
+whether customs declaration is required, and provide a declared value and
+currency when applicable. Rates and delivery times are estimates; they do not
+confirm service availability, customs charges or a shipment. DHL notification
+preferences are stored separately from FedEx, but do not send any email yet.
+
 Gmail search and in-thread replies are a local test. Configure the backend environment with
 `GOOGLE_GMAIL_CLIENT_ID`, `GOOGLE_GMAIL_CLIENT_SECRET`,
 `GOOGLE_GMAIL_REDIRECT_URI=http://localhost:3000/api/gmail/oauth/callback`,
