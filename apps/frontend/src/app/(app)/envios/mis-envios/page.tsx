@@ -75,6 +75,7 @@ type FedexHistoryShipment = {
   origin: { city: string; state: string; country_code?: string };
   destination: { city: string; state: string; country_code?: string };
   labels: { id: number; file_name: string }[];
+  gmail_reply_status: "sending" | "sent" | "uncertain" | "failed" | "";
   warning: string;
   notification_status: NotificationStatus;
   notification_error: string;
@@ -623,6 +624,23 @@ export default function MisEnviosPage() {
                           <strong>{shipment.cb_number}</strong>
                         )}
                         <p className="text-xs text-slate-500 dark:text-white/60">{formatDate(shipment.created_at)}</p>
+                        {shipment.gmail_reply_status && (
+                          <span className={`mt-1 inline-flex rounded-full px-2 py-1 text-[11px] font-semibold ${
+                            shipment.gmail_reply_status === "sent"
+                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200"
+                              : shipment.gmail_reply_status === "failed"
+                                ? "bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200"
+                                : "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200"
+                          }`}>
+                            {shipment.gmail_reply_status === "sent"
+                              ? "Respuesta Gmail enviada"
+                              : shipment.gmail_reply_status === "uncertain"
+                                ? "Respuesta Gmail por verificar"
+                                : shipment.gmail_reply_status === "sending"
+                                  ? "Respuesta Gmail en curso"
+                                  : "Respuesta Gmail no enviada"}
+                          </span>
+                        )}
                       </td>
                       <td className="px-3 py-3">
                         {shipment.service_type}

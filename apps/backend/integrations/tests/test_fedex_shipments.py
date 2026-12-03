@@ -18,6 +18,7 @@ from integrations.models import (
     FedexSavedPayer,
     FedexShipment,
     FedexShipmentLabel,
+    GmailReply,
 )
 from integrations.providers.fedex.client import FedexClient
 from integrations.providers.fedex.mappers import (
@@ -803,6 +804,19 @@ class FedexShipmentTests(TestCase):
             file_name="S123456789-fedex-label-1.pdf",
             content=b"%PDF-1.4 test",
         )
+        GmailReply.objects.create(
+            company=self.company,
+            user=self.user,
+            shipment=shipment,
+            cb_number=shipment.cb_number,
+            sender_email="operator@gmail.com",
+            thread_id="thread-1",
+            source_message_id="message-1",
+            to_addresses=["recipient@example.test"],
+            cc_addresses=[],
+            status=GmailReply.Status.SENT,
+            gmail_message_id="sent-message-1",
+        )
         history_request = APIRequestFactory().get(
             "/api/integrations/fedex/shipments/", **self.headers
         )
@@ -812,6 +826,7 @@ class FedexShipmentTests(TestCase):
         self.assertNotIn("content", history.data["shipments"][0]["labels"][0])
         self.assertEqual(history.data["shipments"][0]["origin"]["country_code"], "US")
         self.assertEqual(history.data["shipments"][0]["destination"]["country_code"], "US")
+        self.assertEqual(history.data["shipments"][0]["gmail_reply_status"], "sent")
 
         label_request = APIRequestFactory().get(
             f"/api/integrations/fedex/shipments/labels/{label.id}/",

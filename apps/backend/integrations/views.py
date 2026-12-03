@@ -10,6 +10,7 @@ from django.conf import settings
 from django.core.mail import EmailMessage
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
+from django.db.models import Prefetch
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status
@@ -33,6 +34,7 @@ from .models import (
     FedexSavedPayer,
     FedexShipment,
     FedexShipmentLabel,
+    GmailReply,
 )
 from .providers.fedex.client import FedexClient
 from .providers.fedex.mappers import (
@@ -619,13 +621,20 @@ class FedexShipmentHistoryView(APIView):
         shipments = (
             FedexShipment.objects.filter(company_id=company_id)
             .select_related("resolved_by")
-            .prefetch_related("labels")
+            .prefetch_related(
+                "labels",
+                Prefetch(
+                    "gmail_replies",
+                    queryset=GmailReply.objects.order_by("-created_at", "-id"),
+                ),
+            )
         )
         results = []
         for shipment in shipments:
             snapshot = shipment.shipment_data
             sender = snapshot.get("sender", {})
             recipient = snapshot.get("recipient", {})
+            gmail_replies = list(shipment.gmail_replies.all())
             results.append(
                 {
                     "id": shipment.id,
@@ -656,6 +665,7 @@ class FedexShipmentHistoryView(APIView):
                         {"id": label.id, "file_name": label.file_name}
                         for label in shipment.labels.all()
                     ],
+                    "gmail_reply_status": gmail_replies[0].status if gmail_replies else "",
                     "warning": shipment.warning,
                     "notification_status": shipment.notification_status,
                     "notification_error": shipment.notification_error,
