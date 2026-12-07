@@ -72,7 +72,7 @@ class FedexClient:
         resp.raise_for_status()
         return resp.json()
 
-    def upload_commercial_invoice(self, content: bytes) -> str:
+    def upload_commercial_invoice(self, content: bytes, origin: str, destination: str) -> str:
         if self.base_url != "https://apis-sandbox.fedex.com":
             raise ValueError("La carga de documentos FedEx solo está habilitada en sandbox.")
         metadata = {
@@ -82,8 +82,8 @@ class FedexClient:
             "contentType": "application/pdf",
             "meta": {
                 "shipDocumentType": "COMMERCIAL_INVOICE",
-                "originCountryCode": "US",
-                "destinationCountryCode": "CA",
+                "originCountryCode": origin,
+                "destinationCountryCode": destination,
             },
         }
         try:

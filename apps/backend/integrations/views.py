@@ -292,20 +292,20 @@ class FedexCreateShipmentView(APIView):
 
         origin = data["sender"]["country_code"].upper()
         destination = data["recipient"]["country_code"].upper()
-        international = (origin, destination) == ("US", "CA")
-        if (origin, destination) not in {("US", "US"), ("US", "CA")}:
+        international = (origin, destination) in {("US", "CA"), ("MX", "US")}
+        if (origin, destination) not in {("US", "US"), ("US", "CA"), ("MX", "US")}:
             return Response(
                 {
                     "detail": (
                         "La creación de guías solo está habilitada para envíos "
-                        "US→US y US→Canadá."
+                        "US→US, US→Canadá y México→US."
                     )
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if international and not data.get("commercial_invoice"):
             return Response(
-                {"detail": "Adjunta la factura comercial en PDF para US→Canadá."},
+                {"detail": "Adjunta la factura comercial en PDF para el envío internacional."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if international and not data["invoice_reviewed"]:
@@ -413,7 +413,9 @@ class FedexCreateShipmentView(APIView):
         client = FedexClient()
         if international:
             try:
-                document_id = client.upload_commercial_invoice(data["commercial_invoice"])
+                document_id = client.upload_commercial_invoice(
+                    data["commercial_invoice"], origin, destination
+                )
             except (
                 requests.RequestException, ValueError, KeyError, TypeError, AttributeError
             ) as error:

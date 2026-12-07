@@ -150,13 +150,15 @@ def build_fedex_shipment_request(data: dict, account_number: str) -> dict:
         }
 
     def address(value):
-        return {
+        result = {
             "streetLines": value["street_lines"],
             "city": value["city"],
-            "stateOrProvinceCode": value["state"],
             "postalCode": value["postal_code"],
             "countryCode": value["country_code"].upper(),
         }
+        if value["state"]:
+            result["stateOrProvinceCode"] = value["state"]
+        return result
 
     packages = data["packages"]
     international = (

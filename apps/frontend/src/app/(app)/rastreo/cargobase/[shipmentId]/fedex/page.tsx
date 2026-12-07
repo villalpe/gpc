@@ -248,6 +248,12 @@ export default function FedexShipmentReviewPage() {
       draft.sender.country_code.trim().toUpperCase() === "US" &&
       draft.recipient.country_code.trim().toUpperCase() === "CA"
   );
+  const isMexicoUs = Boolean(
+    draft &&
+      draft.sender.country_code.trim().toUpperCase() === "MX" &&
+      draft.recipient.country_code.trim().toUpperCase() === "US"
+  );
+  const requiresInvoice = isUsCanada || isMexicoUs;
 
   useEffect(() => {
     let active = true;
@@ -438,11 +444,11 @@ export default function FedexShipmentReviewPage() {
       setError("Guarda las preferencias de correo antes de crear la guía.");
       return;
     }
-    if (!isDomesticUs && !isUsCanada) {
-      setError("En esta etapa solo se pueden crear envíos US→US y US→Canadá.");
+    if (!isDomesticUs && !requiresInvoice) {
+      setError("En esta etapa solo se pueden crear envíos US→US, US→Canadá y México→US.");
       return;
     }
-    if (isUsCanada && (!invoice || invoice.size > 1024 * 1024 || !invoiceReviewed)) {
+    if (requiresInvoice && (!invoice || invoice.size > 1024 * 1024 || !invoiceReviewed)) {
       setError("Adjunta un PDF de máximo 1 MB y confirma la revisión de la factura.");
       return;
     }
@@ -452,7 +458,7 @@ export default function FedexShipmentReviewPage() {
 
     try {
       let payload: object = fedexDomesticShipmentPayload(draft);
-      if (isUsCanada && invoice) {
+      if (requiresInvoice && invoice) {
         const bytes = new Uint8Array(await invoice.arrayBuffer());
         if (new TextDecoder().decode(bytes.slice(0, 5)) !== "%PDF-") {
           throw new Error("La factura seleccionada no es un PDF válido.");
@@ -494,7 +500,7 @@ export default function FedexShipmentReviewPage() {
       }
       setNotice(
       shipment.status === "created"
-        ? `FedEx creó el envío. Revisa la guía y la etiqueta antes de enviar el correo.${isUsCanada ? " La API de sandbox aceptó la factura comercial y la asoció al envío; revisa que la etiqueta muestre ETD. Esto no confirma el despacho aduanal real." : ""}`
+        ? `FedEx creó el envío. Revisa la guía y la etiqueta antes de enviar el correo.${requiresInvoice ? " La API de sandbox aceptó la factura comercial y la asoció al envío; revisa que la etiqueta muestre ETD. Esto no confirma el despacho aduanal real." : ""}`
         : "La respuesta de FedEx requiere verificación. El CB quedó bloqueado para evitar duplicados."
       );
     } catch (reason) {
@@ -702,7 +708,7 @@ export default function FedexShipmentReviewPage() {
             </div>
           </section>
 
-          {isUsCanada && (
+          {requiresInvoice && (
             <section className={card}>
               <h2 className="text-lg font-semibold">Factura comercial</h2>
               <p className="mt-2 text-sm text-slate-600 dark:text-white/70">
@@ -710,6 +716,14 @@ export default function FedexShipmentReviewPage() {
                 FedEx sandbox al crear la guía, no al consultar tarifas. Los datos se capturan
                 manualmente abajo; el PDF no se almacena en GPC.
               </p>
+              {isMexicoUs && (
+                <p className="mt-2 text-sm">
+                  <a className="font-semibold text-[#C1374A] underline" href="/examples/fedex-invoice-sandbox.html" target="_blank" rel="noopener noreferrer">
+                    Abrir ejemplo ficticio para imprimir como PDF
+                  </a>
+                  {" "}(solo sandbox; completa y verifica los datos antes de adjuntarlo).
+                </p>
+              )}
               <label className={`${label} mt-4`}>
                 Factura comercial PDF
                 <input
@@ -879,9 +893,9 @@ export default function FedexShipmentReviewPage() {
             onReadyChange={setPreferencesReady}
           />
 
-          {!isDomesticUs && !isUsCanada && (
+          {!isDomesticUs && !requiresInvoice && (
             <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-              La creación de guías está habilitada por ahora solo para US→US y US→Canadá en sandbox.
+              La creación de guías está habilitada por ahora solo para US→US, US→Canadá y México→US en sandbox.
             </p>
           )}
           <label className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
@@ -896,7 +910,7 @@ export default function FedexShipmentReviewPage() {
           </label>
           {!preferencesReady && <p className="text-sm text-amber-700">Carga y guarda los cambios de preferencias de correo antes de crear la guía.</p>}
           <div className="flex justify-end">
-            <button type="submit" disabled={creating || !confirmSandbox || (!isDomesticUs && !isUsCanada) || (isUsCanada && (!invoice || !invoiceReviewed)) || !preferencesReady} className="inline-flex items-center gap-2 rounded-xl bg-[#C1374A] px-5 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">
+            <button type="submit" disabled={creating || !confirmSandbox || (!isDomesticUs && !requiresInvoice) || (requiresInvoice && (!invoice || !invoiceReviewed)) || !preferencesReady} className="inline-flex items-center gap-2 rounded-xl bg-[#C1374A] px-5 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">
               <PackageCheck className="h-4 w-4" /> {creating ? "Creando guía en sandbox..." : "Crear guía FedEx"}
             </button>
           </div>

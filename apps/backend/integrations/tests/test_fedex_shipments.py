@@ -1,4 +1,5 @@
 import base64
+import json
 from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import patch
@@ -221,7 +222,7 @@ class FedexShipmentTests(TestCase):
 
         response = FedexCreateShipmentView.as_view()(request())
         self.assertEqual(response.status_code, 201)
-        upload.assert_called_once_with(b"%PDF-1.4 example")
+        upload.assert_called_once_with(b"%PDF-1.4 example", "US", "CA")
         shipment_request = create_shipment.call_args.args[0]["requestedShipment"]
         attached = shipment_request["shipmentSpecialServices"]["etdDetail"]["attachedDocuments"]
         self.assertEqual(attached, [{
@@ -231,6 +232,55 @@ class FedexShipmentTests(TestCase):
         self.assertEqual(FedexCreateShipmentView.as_view()(request()).status_code, 409)
         upload.assert_called_once()
         create_shipment.assert_called_once()
+
+    @override_settings(
+        FEDEX_SHIPMENT_CREATION_ENABLED=True,
+        FEDEX_ACCOUNT_NUMBER="test-account",
+        FEDEX_BASE_URL="https://apis-sandbox.fedex.com",
+        FEDEX_API_KEY="test-key",
+        FEDEX_SECRET_KEY="test-secret",
+    )
+    @patch("integrations.views.FedexClient.create_shipment")
+    @patch("integrations.views.FedexClient.upload_commercial_invoice")
+    def test_mexico_us_requires_invoice_and_uploads_with_actual_countries(self, upload, create):
+        self.payload["sender"]["state"] = ""
+        self.payload["duties_payment_type"] = "SENDER"
+
+        def request():
+            result = APIRequestFactory().post(
+                "/api/integrations/fedex/shipments/", self.payload, format="json", **self.headers
+            )
+            force_authenticate(result, user=self.user)
+            return FedexCreateShipmentView.as_view()(result)
+
+        self.assertEqual(request().status_code, 400)
+        upload.assert_not_called()
+        create.assert_not_called()
+        self.payload["commercial_invoice"] = base64.b64encode(b"not a pdf").decode()
+        self.payload["invoice_reviewed"] = True
+        self.assertEqual(request().status_code, 400)
+        self.payload["commercial_invoice"] = base64.b64encode(b"%PDF-1.4 example").decode()
+        self.payload["invoice_reviewed"] = False
+        self.assertEqual(request().status_code, 400)
+        self.payload["invoice_reviewed"] = True
+        upload.return_value = "document-mx-us"
+        create.return_value = {
+            "output": {"transactionShipments": [{"pieceResponses": [{
+                "trackingNumber": "123456789012",
+                "packageDocuments": [{"encodedLabel": "JVBERi0xLjQ="}],
+            }]}]}
+        }
+        self.assertEqual(request().status_code, 201)
+        upload.assert_called_once_with(b"%PDF-1.4 example", "MX", "US")
+        shipment = create.call_args.args[0]["requestedShipment"]
+        self.assertNotIn("stateOrProvinceCode", shipment["shipper"]["address"])
+        self.assertEqual(
+            shipment["shipmentSpecialServices"]["etdDetail"]["attachedDocuments"][0]["documentId"],
+            "document-mx-us",
+        )
+        self.assertNotIn("commercial_invoice", FedexShipment.objects.get().shipment_data)
+        self.assertEqual(request().status_code, 409)
+        create.assert_called_once()
 
     @override_settings(
         FEDEX_SHIPMENT_CREATION_ENABLED=True,
@@ -298,17 +348,22 @@ class FedexShipmentTests(TestCase):
     @patch.object(FedexClient, "_get_token", return_value="token")
     def test_upload_invoice_uses_multipart_and_requires_document_id(self, _token, post):
         post.return_value.json.return_value = {"output": {"meta": {"docId": "doc-1"}}}
-        self.assertEqual(FedexClient().upload_commercial_invoice(b"%PDF-example"), "doc-1")
+        self.assertEqual(
+            FedexClient().upload_commercial_invoice(b"%PDF-example", "MX", "US"), "doc-1"
+        )
         self.assertEqual(
             post.call_args.args[0],
             "https://documentapitest.prod.fedex.com/sandbox/documents/v1/etds/upload",
         )
         self.assertEqual([item[0] for item in post.call_args.kwargs["files"]],
                          ["document", "attachment"])
+        metadata = json.loads(post.call_args.kwargs["files"][0][1][1])
+        self.assertEqual(metadata["meta"]["originCountryCode"], "MX")
+        self.assertEqual(metadata["meta"]["destinationCountryCode"], "US")
         self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer token")
         post.return_value.json.return_value = {"output": {}}
         with self.assertRaises(ValueError):
-            FedexClient().upload_commercial_invoice(b"%PDF-example")
+            FedexClient().upload_commercial_invoice(b"%PDF-example", "US", "CA")
         self.assertEqual(post.call_count, 2)
 
     @override_settings(FEDEX_BASE_URL="https://apis-sandbox.fedex.com")
@@ -317,7 +372,7 @@ class FedexShipmentTests(TestCase):
     def test_invoice_token_failure_logs_only_stage(self, _token, post):
         with self.assertLogs("integrations.providers.fedex.client", level="WARNING") as logs:
             with self.assertRaises(requests.HTTPError):
-                FedexClient().upload_commercial_invoice(b"%PDF-example")
+                FedexClient().upload_commercial_invoice(b"%PDF-example", "US", "CA")
         self.assertIn("token request failed", logs.output[0])
         self.assertNotIn("sensitive", str(logs.output))
         post.assert_not_called()
@@ -329,7 +384,7 @@ class FedexShipmentTests(TestCase):
         post.return_value.raise_for_status.side_effect = requests.HTTPError("sensitive")
         with self.assertLogs("integrations.providers.fedex.client", level="WARNING") as logs:
             with self.assertRaises(requests.HTTPError):
-                FedexClient().upload_commercial_invoice(b"%PDF-example")
+                FedexClient().upload_commercial_invoice(b"%PDF-example", "US", "CA")
         self.assertIn("document upload request failed", logs.output[0])
         self.assertNotIn("sensitive", str(logs.output))
         post.assert_called_once()
@@ -338,7 +393,7 @@ class FedexShipmentTests(TestCase):
     @patch("integrations.providers.fedex.client.requests.post")
     def test_invoice_upload_is_blocked_outside_sandbox(self, post):
         with self.assertRaisesMessage(ValueError, "solo está habilitada en sandbox"):
-            FedexClient().upload_commercial_invoice(b"%PDF-example")
+            FedexClient().upload_commercial_invoice(b"%PDF-example", "US", "CA")
         post.assert_not_called()
 
     @override_settings(
