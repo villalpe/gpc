@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Factura ficticia US - China - FedEx sandbox</title>
+  <style>
+    body { font: 15px/1.5 sans-serif; max-width: 820px; margin: 32px auto; padding: 0 20px; color: #222; }
+    .notice { border: 2px solid #a00000; padding: 12px; }
+    [contenteditable] { border-bottom: 1px dashed #555; padding: 2px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #888; padding: 7px; text-align: left; }
+    @media print { .instructions { display: none; } body { margin: 0; } }
+  </style>
+</head>
+<body>
+  <div class="instructions">
+    <h1>Ejemplo ficticio US → China para sandbox</h1>
+    <p>Completa los campos subrayados con datos ficticios. Imprime esta página y selecciona Guardar como PDF; los cambios no se conservan al cerrar la página.</p>
+    <p>Captura en FedEx las dos mercancías y los valores de la tabla como totales de las siete cajas, no por caja. Sus pesos, descripciones, origen y códigos HS son inventados para la prueba y no proceden de una factura real.</p>
+    <p>Este documento no es válido para aduanas ni envíos reales. No introduzcas datos sensibles.</p>
+  </div>
+  <p class="notice"><strong>SANDBOX TEST ONLY — FICTITIOUS COMMERCIAL INVOICE — NOT FOR CUSTOMS</strong></p>
+  <h2>Commercial invoice</h2>
+  <p>Invoice number: <span contenteditable="true">TEST-US-CN-001</span><br>
+    Invoice date: <span contenteditable="true">YYYY-MM-DD</span><br>
+    CB reference: <span contenteditable="true">S000000000</span></p>
+  <p><strong>Shipper / exporter:</strong><br>
+    <span contenteditable="true">Fictitious shipper, street and number</span><br>
+    <span contenteditable="true">City, state, postal code, United States</span></p>
+  <p><strong>Recipient / importer:</strong><br>
+    <span contenteditable="true">Fictitious recipient, street and number</span><br>
+    <span contenteditable="true">City, province, postal code, China</span></p>
+  <table>
+    <thead><tr><th>Description</th><th>HS code</th><th>Origin</th><th>Qty</th><th>Net weight</th><th>Unit price</th><th>Total</th></tr></thead>
+    <tbody>
+      <tr><td>Plastic office desk organizer, type A</td><td>392610</td><td>US</td><td>20</td><td>70 KG</td><td>USD 0.20</td><td>USD 4.00</td></tr>
+      <tr><td>Plastic office desk organizer, type B</td><td>392610</td><td>US</td><td>20</td><td>70 KG</td><td>USD 0.20</td><td>USD 4.00</td></tr>
+    </tbody>
+  </table>
+  <p>Total customs value: USD 8.00<br>Total net weight: 140 KG<br>
+    Packages: 7 boxes; gross weight: 23 KG per box, 161 KG total<br>
+    Dimensions per box: 15 × 19 × 12 IN</p>
+  <p>Purpose: fictitious sandbox test. No goods are being shipped.</p>
+</body>
+</html>

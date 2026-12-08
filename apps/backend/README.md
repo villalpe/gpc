@@ -99,15 +99,15 @@ block outside the Cargobase screen.
 Shipment creation remains disabled unless `FEDEX_SHIPMENT_CREATION_ENABLED` is
 explicitly enabled, and the backend independently rejects creation unless
 `FEDEX_BASE_URL` is exactly `https://apis-sandbox.fedex.com`. The sandbox flow
-accepts US-to-US, US-to-Canada and Mexico-to-US shipments with `DROPOFF_AT_FEDEX_LOCATION`;
-it does not schedule a pickup. US-to-Canada is experimental and requires
-sandbox testing, including account access to electronic trade
+accepts US-to-US, US-to-Canada, Mexico-to-US and US-to-China shipments with
+`DROPOFF_AT_FEDEX_LOCATION`; it does not schedule a pickup. International
+creation is experimental and requires sandbox testing, including account access to electronic trade
 documents and the selected service. Operators enter and verify each commodity
 and its unit and total values against the commercial invoice. International
 rate requests include these customs details and changing them invalidates the
 selected estimate. The quote does not upload the invoice or create a shipment.
 
-For US-to-Canada or Mexico-to-US creation, select a commercial invoice PDF (up to 1 MiB) and
+For international creation, select a commercial invoice PDF (up to 1 MiB) and
 confirm that the entered customs details match it. At creation, the backend
 uploads the PDF to FedEx and associates the returned document ID with the
 shipment; if upload is not confirmed it does not request the shipment. The PDF
@@ -116,10 +116,11 @@ FedEx accepting the upload and shipment does not independently confirm actual
 customs clearance. PDF validation checks the header and size, not the contents
 or customs compliance.
 
-Mexico-to-US creation is experimental and has not yet been verified against FedEx
-sandbox. A successful rate without a Mexican state code does not guarantee that
-the shipment will be accepted. Use only fictional invoice data for sandbox tests;
-the example at `/examples/fedex-invoice-sandbox.html` is not a real customs document.
+US-to-China creation, including multi-package handling, has not yet been verified
+against FedEx sandbox. A successful rate does not guarantee shipment acceptance.
+The examples at `/examples/fedex-invoice-sandbox.html` and
+`/examples/fedex-us-china-sandbox.html` contain fictional data and are not real
+customs documents. Verify all returned labels before using the email features.
 
 A CB can have only one active, created, or unresolved FedEx
 shipment per company. Definite FedEx rejections can be retried; timeouts and

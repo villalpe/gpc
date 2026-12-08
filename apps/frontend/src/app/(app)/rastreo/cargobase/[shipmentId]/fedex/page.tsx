@@ -253,7 +253,12 @@ export default function FedexShipmentReviewPage() {
       draft.sender.country_code.trim().toUpperCase() === "MX" &&
       draft.recipient.country_code.trim().toUpperCase() === "US"
   );
-  const requiresInvoice = isUsCanada || isMexicoUs;
+  const isUsChina = Boolean(
+    draft &&
+      draft.sender.country_code.trim().toUpperCase() === "US" &&
+      draft.recipient.country_code.trim().toUpperCase() === "CN"
+  );
+  const requiresInvoice = isUsCanada || isMexicoUs || isUsChina;
 
   useEffect(() => {
     let active = true;
@@ -445,7 +450,7 @@ export default function FedexShipmentReviewPage() {
       return;
     }
     if (!isDomesticUs && !requiresInvoice) {
-      setError("En esta etapa solo se pueden crear envíos US→US, US→Canadá y México→US.");
+      setError("En esta etapa solo se pueden crear envíos US→US, US→Canadá, México→US y US→China.");
       return;
     }
     if (requiresInvoice && (!invoice || invoice.size > 1024 * 1024 || !invoiceReviewed)) {
@@ -600,6 +605,12 @@ export default function FedexShipmentReviewPage() {
             </div>
           </div>
           {created.warning && <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{created.warning}</p>}
+          {draft.packages.reduce((count, item) => count + Number(item.quantity || 0), 0) > 1 && (
+            <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+              Este envío tiene varios paquetes. Abre los PDF y verifica que haya una etiqueta
+              para cada paquete antes de enviar el correo; un PDF puede contener varias etiquetas.
+            </p>
+          )}
           {created.status === "created" && (
             <FedexCreationNotification shipmentId={created.id} initialStatus={created.notification_status} initialError={created.notification_error} />
           )}
@@ -722,6 +733,14 @@ export default function FedexShipmentReviewPage() {
                     Abrir ejemplo ficticio para imprimir como PDF
                   </a>
                   {" "}(solo sandbox; completa y verifica los datos antes de adjuntarlo).
+                </p>
+              )}
+              {isUsChina && (
+                <p className="mt-2 text-sm">
+                  <a className="font-semibold text-[#C1374A] underline" href="/examples/fedex-us-china-sandbox.html" target="_blank" rel="noopener noreferrer">
+                    Abrir factura ficticia US → China para imprimir como PDF
+                  </a>
+                  {" "}(solo sandbox; completa y verifica los datos antes de adjuntarla).
                 </p>
               )}
               <label className={`${label} mt-4`}>
@@ -895,7 +914,7 @@ export default function FedexShipmentReviewPage() {
 
           {!isDomesticUs && !requiresInvoice && (
             <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-              La creación de guías está habilitada por ahora solo para US→US, US→Canadá y México→US en sandbox.
+              La creación de guías está habilitada por ahora solo para US→US, US→Canadá, México→US y US→China en sandbox.
             </p>
           )}
           <label className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
