@@ -246,6 +246,13 @@ def build_fedex_shipment_request(data: dict, account_number: str) -> dict:
                 "currency": customs_currency,
             },
         }
+        if sender["country_code"].upper() == "US":
+            requested_shipment["customsClearanceDetail"]["exportDetail"] = {
+                "exportComplianceStatement": data.get(
+                    "export_compliance_statement"
+                )
+                or "NO EEI 30.37(a)"
+            }
 
     return {
         "labelResponseOptions": "LABEL",

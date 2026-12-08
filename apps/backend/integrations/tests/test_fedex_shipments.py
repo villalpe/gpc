@@ -347,6 +347,9 @@ class FedexShipmentTests(TestCase):
         customs = requested["customsClearanceDetail"]
         self.assertEqual(customs["totalCustomsValue"], {"amount": 8.0, "currency": "USD"})
         self.assertEqual(len(customs["commodities"]), 2)
+        self.assertEqual(
+            customs["exportDetail"]["exportComplianceStatement"], "NO EEI 30.37(a)"
+        )
         self.assertEqual([item["quantity"] for item in customs["commodities"]], [20, 20])
         self.assertEqual(
             requested["shipmentSpecialServices"]["etdDetail"]["attachedDocuments"][0]["documentId"],

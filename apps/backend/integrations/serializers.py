@@ -205,6 +205,9 @@ class FedexCreateShipmentSerializer(serializers.Serializer):
     duties_payment_type = serializers.ChoiceField(
         choices=("SENDER", "RECIPIENT", "THIRD_PARTY"), required=False
     )
+    export_compliance_statement = serializers.CharField(
+        max_length=100, required=False, allow_blank=True
+    )
     sender = FedexPartySerializer()
     recipient = FedexPartySerializer()
     packages = FedexPackageSerializer(many=True, allow_empty=False, max_length=40)
