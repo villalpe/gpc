@@ -11,6 +11,7 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronRight,
+  Copy,
   Download,
   PackageSearch,
   RefreshCw,
@@ -162,6 +163,45 @@ function insuredTotal(s: Shipment) {
   return s.parcels
     .filter((p) => p.package_protected)
     .reduce((acc, p) => acc + (Number(p.declared_value) || 0), 0);
+}
+
+function CopyableTrackingNumber({ trackingNumber }: { trackingNumber: string }) {
+  const [message, setMessage] = useState("");
+
+  async function copyTrackingNumber() {
+    setMessage("");
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Portapapeles no disponible.");
+      }
+      await navigator.clipboard.writeText(trackingNumber);
+      setMessage("Guía copiada.");
+    } catch {
+      setMessage("No se pudo copiar. Selecciona el número y cópialo manualmente.");
+    }
+  }
+
+  return (
+    <div className="group">
+      <div className="flex items-start gap-1">
+        <span className="min-w-0 break-words [overflow-wrap:anywhere] font-mono font-bold text-[#9F2436] dark:text-rose-300">
+          {trackingNumber}
+        </span>
+        <button
+          type="button"
+          onClick={() => void copyTrackingNumber()}
+          aria-label={`Copiar guía ${trackingNumber}`}
+          title="Copiar guía"
+          className="shrink-0 rounded p-1 text-slate-600 opacity-0 transition-opacity hover:text-[#C1374A] group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C1374A] dark:text-white/70 [@media(hover:none)]:opacity-100"
+        >
+          <Copy className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+      <p role="status" aria-live="polite" className="mt-1 text-xs text-slate-600 dark:text-white/70">
+        {message}
+      </p>
+    </div>
+  );
 }
 
 export default function MisEnviosPage() {
@@ -755,7 +795,11 @@ export default function MisEnviosPage() {
                           .map((place) => [place.city, place.state, place.country_code].filter(Boolean).join(", ") || "?")
                           .join(" → ")}
                       </td>
-                      <td className="break-words [overflow-wrap:anywhere] px-3 py-3 font-mono">{shipment.tracking_number || "Por verificar"}</td>
+                      <td className="px-3 py-3">
+                        {shipment.tracking_number
+                          ? <CopyableTrackingNumber trackingNumber={shipment.tracking_number} />
+                          : <span className="text-slate-500 dark:text-white/60">Por verificar</span>}
+                      </td>
                       <td className="break-words [overflow-wrap:anywhere] px-3 py-3">
                         <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
                           shipment.status === "created"
