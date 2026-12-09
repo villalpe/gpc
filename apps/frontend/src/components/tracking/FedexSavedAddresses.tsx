@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { FedexParty } from "@/lib/cargobase/fedex";
 import { rateValidationErrors } from "@/lib/cargobase/fedex-rate-errors";
+import { fedexAddressErrors, normalizeFedexAddress } from "@/lib/cargobase/fedex-address";
 
 type Address = { id: number; label: string; party: FedexParty };
 
@@ -44,13 +45,18 @@ export default function FedexSavedAddresses({
       setMessage("Escribe un nombre para identificar la dirección.");
       return;
     }
+    const addressErrors = fedexAddressErrors(party);
+    if (addressErrors.length) {
+      setMessage(addressErrors.join(" "));
+      return;
+    }
     setBusy(true);
     setMessage("");
     try {
       const response = await fetch("/api/fedex/addresses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label: label.trim(), party }),
+        body: JSON.stringify({ label: label.trim(), party: normalizeFedexAddress(party) }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(rateValidationErrors(data).join(" ") || "No se pudo guardar la dirección.");

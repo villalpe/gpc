@@ -21,4 +21,10 @@ describe("FedEx rate validation errors", () => {
       "No se puede consultar.",
     ]);
   });
+
+  it("identifies the sender and line of an address rejected by the backend", () => {
+    expect(rateValidationErrors({
+      sender: { street_lines: { "0": ["Máximo 100 caracteres."] } },
+    })).toEqual(["Remitente / Dirección / Línea 1: Máximo 100 caracteres."]);
+  });
 });

@@ -5,6 +5,7 @@ const labels: Record<string, string> = {
   country_code: "País",
   postal_code: "Código postal",
   city: "Ciudad",
+  street_lines: "Dirección",
   ship_date: "Fecha de envío",
   pickup_type: "Entrega o recolección",
   packaging_type: "Tipo de empaque",
@@ -41,7 +42,9 @@ export function rateValidationErrors(value: unknown): string[] {
       return Object.entries(item).flatMap(([key, entry]) =>
         collect(entry, key === "detail" || key === "non_field_errors"
           ? path
-          : [...path, labels[key] ?? key])
+          : [...path, path.at(-1) === "Dirección" && /^\d+$/.test(key)
+            ? `Línea ${Number(key) + 1}`
+            : labels[key] ?? key])
       );
     }
     return [];

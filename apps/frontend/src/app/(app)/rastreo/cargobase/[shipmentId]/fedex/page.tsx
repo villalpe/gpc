@@ -15,6 +15,8 @@ import {
   type FedexParty,
 } from "@/lib/cargobase/fedex";
 import { fedexRoute, fedexServices } from "@/lib/cargobase/fedex-services";
+import { fedexAddressErrors, normalizeFedexAddress } from "@/lib/cargobase/fedex-address";
+import { rateValidationErrors } from "@/lib/cargobase/fedex-rate-errors";
 import FedexRates from "@/components/tracking/FedexRates";
 import FedexSavedAddresses from "@/components/tracking/FedexSavedAddresses";
 import FedexPayers from "@/components/tracking/FedexPayers";
@@ -129,6 +131,7 @@ function PartyFields({
 }) {
   const set = (key: keyof FedexParty) => (value: string) => onChange(key, value);
   const isSender = title.startsWith("Remitente");
+  const addressErrors = fedexAddressErrors(party);
   const sectionStyle = isSender
     ? {
         section: "border-sky-300 bg-sky-50/40 dark:border-sky-400/40 dark:bg-sky-950/15",
@@ -168,17 +171,20 @@ function PartyFields({
             rows={3}
             value={party.street_lines.join("\n")}
             onChange={(event) =>
-              onChange(
-                "street_lines",
-                event.target.value
-                  .split(/\r?\n/)
-                  .map((line) => line.trim())
-                  .filter(Boolean)
-                  .slice(0, 3)
-              )
+              onChange("street_lines", event.target.value.split(/\r?\n/))
             }
+            aria-invalid={addressErrors.length > 0}
+            aria-describedby={isSender ? "fedex-sender-address-help" : "fedex-recipient-address-help"}
             required
           />
+          <span id={isSender ? "fedex-sender-address-help" : "fedex-recipient-address-help"} className="mt-1 block text-xs font-normal text-slate-600 dark:text-white/70">
+            Máximo 100 caracteres por línea. Usa Enter para dividir la dirección, hasta 3 líneas.
+          </span>
+          {addressErrors.length > 0 && (
+            <span role="alert" className="mt-1 block text-xs text-rose-700 dark:text-rose-300">
+              {addressErrors.join(" ")}
+            </span>
+          )}
         </label>
         <Field title="Ciudad" value={party.city} onChange={set("city")} required />
         <Field title="Estado / provincia (código)" value={party.state} onChange={set("state")} />
@@ -450,6 +456,13 @@ export default function FedexShipmentReviewPage() {
   async function createShipment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft) return;
+    for (const [title, party] of [["remitente", draft.sender], ["destinatario", draft.recipient]] as const) {
+      const addressErrors = fedexAddressErrors(party);
+      if (addressErrors.length) {
+        setError(`Revisa la dirección del ${title}: ${addressErrors.join(" ")}`);
+        return;
+      }
+    }
     if (!preferencesReady) {
       setError("Guarda las preferencias de correo antes de crear la guía.");
       return;
@@ -467,7 +480,12 @@ export default function FedexShipmentReviewPage() {
     setNotice("");
 
     try {
-      let payload: object = fedexDomesticShipmentPayload(draft);
+      const normalizedDraft = {
+        ...draft,
+        sender: normalizeFedexAddress(draft.sender),
+        recipient: normalizeFedexAddress(draft.recipient),
+      };
+      let payload: object = fedexDomesticShipmentPayload(normalizedDraft);
       if (requiresInvoice && invoice) {
         const bytes = new Uint8Array(await invoice.arrayBuffer());
         if (new TextDecoder().decode(bytes.slice(0, 5)) !== "%PDF-") {
@@ -475,7 +493,7 @@ export default function FedexShipmentReviewPage() {
         }
         let binary = "";
         for (const byte of bytes) binary += String.fromCharCode(byte);
-        payload = { ...draft, commercial_invoice: btoa(binary), invoice_reviewed: invoiceReviewed };
+        payload = { ...normalizedDraft, commercial_invoice: btoa(binary), invoice_reviewed: invoiceReviewed };
       }
       if (draft.payment_type === "THIRD_PARTY" && savedPayerId) {
         payload = { ...payload, saved_payment_account_id: savedPayerId };
@@ -497,7 +515,10 @@ export default function FedexShipmentReviewPage() {
         return;
       }
       const codes = Array.isArray(data.codes) && data.codes.length ? ` (${data.codes.join(", ")})` : "";
-      throw new Error(`${data.detail || "No se pudo crear el envío en FedEx."}${codes}`);
+      const validationErrors = response.status === 400 && !data.detail
+        ? rateValidationErrors(data).join(" ")
+        : "";
+      throw new Error(`${data.detail || validationErrors || "No se pudo crear el envío en FedEx."}${codes}`);
       }
       const shipment = data as CreatedShipment;
       setCreated(shipment);
