@@ -36,11 +36,11 @@ export default function FedexLabelEmail({
   }
 
   return (
-    <div className="mt-3 min-w-56 space-y-2">
+    <div className="mt-3 space-y-2">
       {!open && (
         <button type="button" onClick={() => { setOpen(true); setNotice(""); }}
           className="inline-flex items-center gap-1 rounded-lg border border-[#C1374A] px-2 py-1 text-xs font-semibold text-[#C1374A]">
-          <Mail className="h-3.5 w-3.5" /> Enviar etiquetas por correo
+          <Mail className="h-3.5 w-3.5 shrink-0" /> Enviar etiquetas por correo
         </button>
       )}
       {open && (

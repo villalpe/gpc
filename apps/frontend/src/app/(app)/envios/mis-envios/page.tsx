@@ -679,7 +679,16 @@ export default function MisEnviosPage() {
 
           {filteredFedex.length > 0 && (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[900px] text-left text-sm">
+              <table className="w-full min-w-[1200px] table-fixed text-left text-sm">
+                <colgroup>
+                  <col className="w-[10%]" />
+                  <col className="w-[12%]" />
+                  <col className="w-[15%]" />
+                  <col className="w-[11%]" />
+                  <col className="w-[13%]" />
+                  <col className="w-[17%]" />
+                  <col className="w-[22%]" />
+                </colgroup>
                 <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500 dark:border-white/10 dark:text-white/60">
                   <tr>
                     <th className="px-3 py-3">CB / Fecha</th>
@@ -693,7 +702,7 @@ export default function MisEnviosPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/10">
                   {filteredFedex.map((shipment) => (
-                    <tr key={shipment.id}>
+                    <tr key={shipment.id} className="align-top">
                       <td className="px-3 py-3">
                         {shipment.status === "created" && shipment.labels.length > 0 ? (
                           <button
@@ -735,19 +744,19 @@ export default function MisEnviosPage() {
                           </span>
                         )}
                       </td>
-                      <td className="px-3 py-3">
+                      <td className="break-words [overflow-wrap:anywhere] px-3 py-3">
                         {shipment.service_type}
                         <p className="text-xs text-slate-500 dark:text-white/60">
                           {shipment.package_count} paquete(s)
                         </p>
                       </td>
-                      <td className="px-3 py-3">
+                      <td className="break-words [overflow-wrap:anywhere] px-3 py-3">
                         {[shipment.origin, shipment.destination]
                           .map((place) => [place.city, place.state, place.country_code].filter(Boolean).join(", ") || "?")
                           .join(" → ")}
                       </td>
-                      <td className="px-3 py-3 font-mono">{shipment.tracking_number || "Por verificar"}</td>
-                      <td className="px-3 py-3">
+                      <td className="break-words [overflow-wrap:anywhere] px-3 py-3 font-mono">{shipment.tracking_number || "Por verificar"}</td>
+                      <td className="break-words [overflow-wrap:anywhere] px-3 py-3">
                         <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
                           shipment.status === "created"
                             ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200"
@@ -797,7 +806,7 @@ export default function MisEnviosPage() {
                           />
                         )}
                       </td>
-                      <td className="px-3 py-3">
+                      <td className="break-words [overflow-wrap:anywhere] px-3 py-3">
                         {shipment.status === "created" ? (
                           <>
                             <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
@@ -844,7 +853,7 @@ export default function MisEnviosPage() {
                               key={label.id}
                               href={`/api/fedex/shipments/labels/${label.id}`}
                               download={label.file_name}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-[#C1374A] dark:border-white/20"
+                              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-[#C1374A] dark:border-white/20"
                             >
                               <Download className="h-3.5 w-3.5" /> Etiqueta {index + 1}
                             </a>
