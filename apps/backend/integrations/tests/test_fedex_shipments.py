@@ -364,6 +364,100 @@ class FedexShipmentTests(TestCase):
     @override_settings(
         FEDEX_SHIPMENT_CREATION_ENABLED=True,
         FEDEX_ACCOUNT_NUMBER="test-account",
+        FEDEX_BASE_URL="https://apis-sandbox.fedex.com",
+        FEDEX_API_KEY="test-key",
+        FEDEX_SECRET_KEY="test-secret",
+    )
+    @patch("integrations.views.FedexClient.create_shipment")
+    @patch("integrations.views.FedexClient.upload_commercial_invoice")
+    def test_mexico_china_requires_review_and_uploads_invoice(self, upload, create):
+        self.payload["sender"].update(
+            country_code="MX", city="Queretaro", state="", postal_code="76246"
+        )
+        self.payload["recipient"].update(
+            country_code="CN", city="Suzhou", state="JS", postal_code="215143"
+        )
+        self.payload["duties_payment_type"] = "SENDER"
+        self.payload["packages"][0].update(
+            quantity=1, weight="3.09", weight_units="LB", length="16", width="14",
+            height="14", dimension_units="IN", customs_items=[{
+                "description": "Plastic office desk organizer",
+                "hs_code": "392610",
+                "origin_country": "MX",
+                "quantity": 1,
+                "weight": "2.20",
+                "weight_units": "LB",
+                "unit_price": "25.00",
+                "customs_value": "25.00",
+                "customs_currency": "USD",
+            }]
+        )
+
+        def request():
+            result = APIRequestFactory().post(
+                "/api/integrations/fedex/shipments/", self.payload, format="json", **self.headers
+            )
+            force_authenticate(result, user=self.user)
+            return FedexCreateShipmentView.as_view()(result)
+
+        self.assertEqual(request().status_code, 400)
+        self.payload["commercial_invoice"] = base64.b64encode(b"%PDF-1.4 example").decode()
+        self.payload["invoice_reviewed"] = False
+        self.assertEqual(request().status_code, 400)
+        upload.assert_not_called()
+        create.assert_not_called()
+
+        self.payload["invoice_reviewed"] = True
+        upload.return_value = "document-mx-cn"
+        create.return_value = {
+            "output": {"transactionShipments": [{"pieceResponses": [{
+                "trackingNumber": "123456789012",
+                "packageDocuments": [{"encodedLabel": "JVBERi0xLjQ="}],
+            }]}]}
+        }
+        response = request()
+        self.assertEqual(response.status_code, 201)
+        upload.assert_called_once_with(b"%PDF-1.4 example", "MX", "CN")
+        requested = create.call_args.args[0]["requestedShipment"]
+        self.assertNotIn("stateOrProvinceCode", requested["shipper"]["address"])
+        self.assertEqual(requested["totalPackageCount"], 1)
+        customs = requested["customsClearanceDetail"]
+        self.assertNotIn("exportDetail", customs)
+        self.assertEqual(customs["totalCustomsValue"], {"amount": 25.0, "currency": "USD"})
+        self.assertEqual(customs["commodities"][0]["weight"], {"units": "LB", "value": 2.2})
+        self.assertEqual(
+            requested["shipmentSpecialServices"]["etdDetail"]["attachedDocuments"][0]["documentId"],
+            "document-mx-cn",
+        )
+        self.assertNotIn("commercial_invoice", FedexShipment.objects.get().shipment_data)
+        self.assertEqual(request().status_code, 409)
+        create.assert_called_once()
+
+    @override_settings(
+        FEDEX_SHIPMENT_CREATION_ENABLED=True,
+        FEDEX_ACCOUNT_NUMBER="test-account",
+        FEDEX_BASE_URL="https://apis.fedex.com",
+        FEDEX_API_KEY="test-key",
+        FEDEX_SECRET_KEY="test-secret",
+    )
+    @patch("integrations.views.FedexClient.create_shipment")
+    @patch("integrations.views.FedexClient.upload_commercial_invoice")
+    def test_mexico_china_cannot_upload_or_create_outside_sandbox(self, upload, create):
+        self.payload["recipient"]["country_code"] = "CN"
+        self.payload["duties_payment_type"] = "SENDER"
+        self.payload["commercial_invoice"] = base64.b64encode(b"%PDF-1.4 example").decode()
+        self.payload["invoice_reviewed"] = True
+        request = APIRequestFactory().post(
+            "/api/integrations/fedex/shipments/", self.payload, format="json", **self.headers
+        )
+        force_authenticate(request, user=self.user)
+        self.assertEqual(FedexCreateShipmentView.as_view()(request).status_code, 503)
+        upload.assert_not_called()
+        create.assert_not_called()
+
+    @override_settings(
+        FEDEX_SHIPMENT_CREATION_ENABLED=True,
+        FEDEX_ACCOUNT_NUMBER="test-account",
         FEDEX_BASE_URL="https://apis.fedex.com",
         FEDEX_API_KEY="test-key",
         FEDEX_SECRET_KEY="test-secret",

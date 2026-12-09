@@ -258,7 +258,12 @@ export default function FedexShipmentReviewPage() {
       draft.sender.country_code.trim().toUpperCase() === "US" &&
       draft.recipient.country_code.trim().toUpperCase() === "CN"
   );
-  const requiresInvoice = isUsCanada || isMexicoUs || isUsChina;
+  const isMexicoChina = Boolean(
+    draft &&
+      draft.sender.country_code.trim().toUpperCase() === "MX" &&
+      draft.recipient.country_code.trim().toUpperCase() === "CN"
+  );
+  const requiresInvoice = isUsCanada || isMexicoUs || isUsChina || isMexicoChina;
 
   useEffect(() => {
     let active = true;
@@ -450,7 +455,7 @@ export default function FedexShipmentReviewPage() {
       return;
     }
     if (!isDomesticUs && !requiresInvoice) {
-      setError("En esta etapa solo se pueden crear envíos US→US, US→Canadá, México→US y US→China.");
+      setError("En esta etapa solo se pueden crear envíos US→US, US→Canadá, México→US, US→China y México→China.");
       return;
     }
     if (requiresInvoice && (!invoice || invoice.size > 1024 * 1024 || !invoiceReviewed)) {
@@ -743,6 +748,14 @@ export default function FedexShipmentReviewPage() {
                   {" "}(solo sandbox; completa y verifica los datos antes de adjuntarla).
                 </p>
               )}
+              {isMexicoChina && (
+                <p className="mt-2 text-sm">
+                  <a className="font-semibold text-[#C1374A] underline" href="/examples/fedex-mx-china-sandbox.html" target="_blank" rel="noopener noreferrer">
+                    Abrir factura ficticia México → China para imprimir como PDF
+                  </a>
+                  {" "}(solo sandbox; completa y verifica los datos antes de adjuntarla).
+                </p>
+              )}
               <label className={`${label} mt-4`}>
                 Factura comercial PDF
                 <input
@@ -914,7 +927,7 @@ export default function FedexShipmentReviewPage() {
 
           {!isDomesticUs && !requiresInvoice && (
             <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-              La creación de guías está habilitada por ahora solo para US→US, US→Canadá, México→US y US→China en sandbox.
+              La creación de guías está habilitada por ahora solo para US→US, US→Canadá, México→US, US→China y México→China en sandbox.
             </p>
           )}
           <label className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">

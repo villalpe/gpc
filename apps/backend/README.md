@@ -99,7 +99,7 @@ block outside the Cargobase screen.
 Shipment creation remains disabled unless `FEDEX_SHIPMENT_CREATION_ENABLED` is
 explicitly enabled, and the backend independently rejects creation unless
 `FEDEX_BASE_URL` is exactly `https://apis-sandbox.fedex.com`. The sandbox flow
-accepts US-to-US, US-to-Canada, Mexico-to-US and US-to-China shipments with
+accepts US-to-US, US-to-Canada, Mexico-to-US, US-to-China and Mexico-to-China shipments with
 `DROPOFF_AT_FEDEX_LOCATION`; it does not schedule a pickup. International
 creation is experimental and requires sandbox testing, including account access to electronic trade
 documents and the selected service. Operators enter and verify each commodity
@@ -116,11 +116,12 @@ FedEx accepting the upload and shipment does not independently confirm actual
 customs clearance. PDF validation checks the header and size, not the contents
 or customs compliance.
 
-US-to-China creation, including multi-package handling, has not yet been verified
-against FedEx sandbox. A successful rate does not guarantee shipment acceptance.
+Mexico-to-China creation has not yet been verified against FedEx sandbox. A
+successful rate does not guarantee shipment acceptance.
 The examples at `/examples/fedex-invoice-sandbox.html` and
-`/examples/fedex-us-china-sandbox.html` contain fictional data and are not real
-customs documents. Verify all returned labels before using the email features.
+`/examples/fedex-us-china-sandbox.html` and `/examples/fedex-mx-china-sandbox.html`
+contain fictional data and are not real customs documents. Verify all returned
+labels before using the email features.
 
 A CB can have only one active, created, or unresolved FedEx
 shipment per company. Definite FedEx rejections can be retried; timeouts and
