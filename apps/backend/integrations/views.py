@@ -294,13 +294,15 @@ class FedexCreateShipmentView(APIView):
         destination = data["recipient"]["country_code"].upper()
         international = (origin, destination) in {
             ("US", "CA"), ("MX", "US"), ("US", "CN"), ("MX", "CN"),
+            ("CN", "US"),
         }
         if (origin, destination) != ("US", "US") and not international:
             return Response(
                 {
                     "detail": (
                         "La creación de guías solo está habilitada para envíos "
-                        "US→US, US→Canadá, México→US, US→China y México→China."
+                        "US→US, US→Canadá, México→US, US→China, "
+                        "México→China y China→US."
                     )
                 },
                 status=status.HTTP_400_BAD_REQUEST,
