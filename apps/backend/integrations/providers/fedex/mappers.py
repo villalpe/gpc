@@ -16,6 +16,7 @@ FEDEX_DERIVED_CODE_MAP = {
     "DE": "exception",
     "SE": "exception",
     "CA": "exception",
+    "PD": "exception",
     "RS": "available_for_pickup",
 }
 

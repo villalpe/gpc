@@ -79,6 +79,12 @@ type FedexHistoryShipment = {
   warning: string;
   notification_status: NotificationStatus;
   notification_error: string;
+  tracking: {
+    status: "pending" | "received" | "in_transit" | "delivered" | "delayed";
+    description: string;
+    location: string;
+    updated_at: string | null;
+  };
   error_detail: string;
   resolution_note: string;
   resolved_by_email: string;
@@ -96,6 +102,29 @@ const STATUS_LABEL: Record<string, { text: string; cls: string }> = {
   },
   canceled: {
     text: "Cancelado",
+    cls: "bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200",
+  },
+};
+
+const TRACKING_STATUS_LABEL: Record<string, { text: string; cls: string }> = {
+  pending: {
+    text: "Pendiente de entrega a FedEx",
+    cls: "bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-white/80",
+  },
+  received: {
+    text: "Recibido por FedEx",
+    cls: "bg-blue-100 text-blue-800 dark:bg-blue-500/15 dark:text-blue-200",
+  },
+  in_transit: {
+    text: "En tránsito",
+    cls: "bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-200",
+  },
+  delivered: {
+    text: "Entregado",
+    cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200",
+  },
+  delayed: {
+    text: "Retrasado / excepción",
     cls: "bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200",
   },
 };
@@ -145,6 +174,8 @@ export default function MisEnviosPage() {
   const [gmailShipmentId, setGmailShipmentId] = useState<number | null>(null);
   const [routeFilter, setRouteFilter] = useState<RouteKind>("national");
   const [carrierFilter, setCarrierFilter] = useState("");
+  const [trackingStatusFilter, setTrackingStatusFilter] = useState("");
+  const [trackingBusyId, setTrackingBusyId] = useState<number | null>(null);
   const [manualShipments, setManualShipments] = useState<ManualShipment[]>([]);
   const [manualLoading, setManualLoading] = useState(true);
   const [manualError, setManualError] = useState("");
@@ -237,6 +268,44 @@ export default function MisEnviosPage() {
     }
   }
 
+  async function refreshFedexTracking(shipment: FedexHistoryShipment) {
+    setTrackingBusyId(shipment.id);
+    setFedexError("");
+    try {
+      const response = await fetch(`/api/fedex/shipments/${shipment.id}/track`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { status?: FedexHistoryShipment["tracking"]["status"]; description?: string; location?: string; updated_at?: string; detail?: string }
+        | null;
+      const trackingStatus = data?.status;
+      if (!response.ok || !trackingStatus) {
+        throw new Error(data?.detail || "No se pudo actualizar el rastreo FedEx.");
+      }
+      setFedexShipments((current) =>
+        current.map((item) =>
+          item.id === shipment.id
+            ? {
+                ...item,
+                tracking: {
+                  status: trackingStatus,
+                  description: data?.description ?? "",
+                  location: data?.location ?? "",
+                  updated_at: data?.updated_at ?? null,
+                },
+              }
+            : item
+        )
+      );
+    } catch (reason) {
+      setFedexError(reason instanceof Error ? reason.message : "No se pudo actualizar el rastreo FedEx.");
+    } finally {
+      setTrackingBusyId(null);
+    }
+  }
+
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
@@ -277,7 +346,8 @@ export default function MisEnviosPage() {
   );
   const filteredFedex = fedexShipments.filter((shipment) =>
     routeKind(shipment.origin?.country_code, shipment.destination?.country_code) === routeFilter &&
-    (!carrierFilter || carrierFilter === "fedex")
+    (!carrierFilter || carrierFilter === "fedex") &&
+    (!trackingStatusFilter || shipment.tracking.status === trackingStatusFilter)
   );
   const filteredManual = manualShipments.filter((shipment) =>
     routeKind(shipment.origin_country, shipment.destination_country) === routeFilter &&
@@ -355,6 +425,22 @@ export default function MisEnviosPage() {
               <option value="fedex">FedEx</option>
               <option value="dhl">DHL</option>
               <option value="manual">Sin carrier</option>
+            </select>
+          </label>
+          <label className="text-sm">
+            Estado de rastreo (FedEx){" "}
+            <select
+              aria-label="Estado de rastreo FedEx"
+              value={trackingStatusFilter}
+              onChange={(event) => setTrackingStatusFilter(event.target.value)}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 dark:bg-slate-900"
+            >
+              <option value="">Todos los estados</option>
+              <option value="pending">Pendiente de entrega a FedEx</option>
+              <option value="received">Recolectado / recibido por FedEx</option>
+              <option value="in_transit">En tránsito</option>
+              <option value="delivered">Entregado</option>
+              <option value="delayed">Retrasado / excepción</option>
             </select>
           </label>
         </div>
@@ -564,7 +650,8 @@ export default function MisEnviosPage() {
             <div>
               <h2 className="text-xl font-bold">Envíos FedEx</h2>
               <p className="text-sm text-slate-600 dark:text-white/70">
-                Historial de guías creadas desde Cargobase, separado de los envíos cotizados.
+              Historial de guías creadas desde Cargobase. El estado se consulta a FedEx al pulsar
+              “Actualizar rastreo”; crear una etiqueta no confirma que FedEx tenga el paquete.
               </p>
             </div>
             <span className="text-sm text-slate-500 dark:text-white/60">
@@ -594,6 +681,7 @@ export default function MisEnviosPage() {
                     <th className="px-3 py-3">Origen → Destino</th>
                     <th className="px-3 py-3">Guía</th>
                     <th className="px-3 py-3">Estatus</th>
+                    <th className="px-3 py-3">Estado de rastreo</th>
                     <th className="px-3 py-3">Etiquetas</th>
                     {canResolveFedex && <th className="px-3 py-3">Revisión admin.</th>}
                   </tr>
@@ -684,6 +772,41 @@ export default function MisEnviosPage() {
                             initialError={shipment.notification_error}
                             canRetry={canNotifyFedex}
                           />
+                        )}
+                      </td>
+                      <td className="px-3 py-3">
+                        {shipment.status === "created" ? (
+                          <>
+                            <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+                              TRACKING_STATUS_LABEL[shipment.tracking?.status ?? "pending"]?.cls ??
+                              TRACKING_STATUS_LABEL.pending.cls
+                            }`}>
+                              {TRACKING_STATUS_LABEL[shipment.tracking?.status ?? "pending"]?.text ??
+                                TRACKING_STATUS_LABEL.pending.text}
+                            </span>
+                            {shipment.tracking?.description && (
+                              <p className="mt-1 max-w-xs text-xs text-slate-600 dark:text-white/70">
+                                {shipment.tracking.description}
+                                {shipment.tracking.location ? ` · ${shipment.tracking.location}` : ""}
+                              </p>
+                            )}
+                            {shipment.tracking?.updated_at && (
+                              <p className="mt-1 text-[11px] text-slate-500 dark:text-white/50">
+                                Consultado {formatDate(shipment.tracking.updated_at)}
+                              </p>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void refreshFedexTracking(shipment)}
+                              disabled={trackingBusyId !== null}
+                              className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#C1374A] underline disabled:opacity-50"
+                            >
+                              <RefreshCw className={`h-3 w-3 ${trackingBusyId === shipment.id ? "animate-spin" : ""}`} />
+                              {trackingBusyId === shipment.id ? "Consultando..." : "Actualizar rastreo"}
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-xs text-slate-500 dark:text-white/60">No disponible</span>
                         )}
                       </td>
                       <td className="px-3 py-3">

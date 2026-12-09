@@ -201,6 +201,82 @@ class FedexTrackView(APIView):
             )
 
 
+class FedexShipmentTrackView(APIView):
+    permission_classes = [IsAuthenticated, CanAccessQuotes]
+
+    def post(self, request, shipment_id):
+        company_id = get_active_company_id(request)
+        shipment = FedexShipment.objects.filter(
+            company_id=company_id,
+            pk=shipment_id,
+            status=FedexShipment.Status.CREATED,
+        ).first()
+        if not shipment:
+            return Response(
+                {"detail": "No se encontró una guía FedEx creada para esta empresa."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        if not shipment.tracking_number:
+            return Response(
+                {"detail": "La guía no tiene un número de rastreo confirmado."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            raw = FedexClient().track(shipment.tracking_number)
+            tracking = map_fedex_tracking(raw, shipment.tracking_number)
+        except requests.HTTPError as error:
+            upstream = error.response
+            logger.warning(
+                "FedEx tracking refresh failed for shipment %s (HTTP %s).",
+                shipment.pk,
+                upstream.status_code if upstream is not None else "unknown",
+            )
+            return Response(
+                {"detail": "FedEx no pudo consultar el rastreo de esta guía."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        except (requests.RequestException, ValueError, KeyError, TypeError):
+            logger.exception("FedEx tracking refresh failed for shipment %s.", shipment.pk)
+            return Response(
+                {"detail": "No se pudo consultar o interpretar el rastreo FedEx."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        status_map = {
+            "label_created": "pending",
+            "picked_up": "received",
+            "in_transit": "in_transit",
+            "out_for_delivery": "in_transit",
+            "delivered": "delivered",
+            "exception": "delayed",
+            "available_for_pickup": "delayed",
+            "unknown": "pending",
+        }
+        tracking_status = status_map.get(tracking["status"], "pending")
+        tracking_data = {
+            "status": tracking_status,
+            "description": str(tracking.get("substatus") or "")[:250],
+            "location": str(
+                next(
+                    (
+                        event["location"]
+                        for event in reversed(tracking.get("events", []))
+                        if event.get("location")
+                    ),
+                    "",
+                )
+            )[:150],
+            "updated_at": timezone.now().isoformat(),
+        }
+        shipment.shipment_data = {
+            **shipment.shipment_data,
+            "tracking": tracking_data,
+        }
+        shipment.save(update_fields=["shipment_data", "updated_at"])
+        return Response(tracking_data)
+
+
 class FedexCreateShipmentView(APIView):
     permission_classes = [IsAuthenticated, CanAccessQuotes]
 
@@ -216,6 +292,7 @@ class FedexCreateShipmentView(APIView):
 
     @staticmethod
     def _shipment_response(shipment):
+        snapshot = shipment.shipment_data
         return {
             "id": shipment.id,
             "cb_number": shipment.cb_number,
@@ -224,6 +301,12 @@ class FedexCreateShipmentView(APIView):
             "service_type": shipment.service_type,
             "tracking_number": shipment.tracking_number,
             "tracking_numbers": shipment.tracking_numbers,
+            "tracking": snapshot.get("tracking") or {
+                "status": "pending",
+                "description": "",
+                "location": "",
+                "updated_at": None,
+            },
             "labels": [
                 {"id": label.id, "file_name": label.file_name}
                 for label in shipment.labels.all()
@@ -652,6 +735,12 @@ class FedexShipmentHistoryView(APIView):
                     "service_type": shipment.service_type,
                     "tracking_number": shipment.tracking_number,
                     "tracking_numbers": shipment.tracking_numbers,
+                    "tracking": snapshot.get("tracking") or {
+                        "status": "pending",
+                        "description": "",
+                        "location": "",
+                        "updated_at": None,
+                    },
                     "package_count": sum(
                         int(package.get("quantity", 0))
                         for package in snapshot.get("packages", [])

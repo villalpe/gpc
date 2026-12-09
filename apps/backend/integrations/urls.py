@@ -14,6 +14,7 @@ from .views import (
     FedexSavedAddressesView,
     FedexShipmentLabelView,
     FedexShipmentResolveView,
+    FedexShipmentTrackView,
     FedexTrackView,
     SkydropxShipmentsView,
 )
@@ -61,6 +62,11 @@ urlpatterns = [
         "fedex/shipments/<int:shipment_id>/resolve/",
         FedexShipmentResolveView.as_view(),
         name="fedex-shipment-resolve",
+    ),
+    path(
+        "fedex/shipments/<int:shipment_id>/track/",
+        FedexShipmentTrackView.as_view(),
+        name="fedex-shipment-track",
     ),
     path("skydropx/shipments/", SkydropxShipmentsView.as_view(), name="skydropx-shipments"),
 ]

@@ -34,6 +34,7 @@ from integrations.views import (
     FedexShipmentHistoryView,
     FedexShipmentLabelView,
     FedexShipmentResolveView,
+    FedexShipmentTrackView,
 )
 
 
@@ -187,6 +188,56 @@ class FedexShipmentTests(TestCase):
         self.assertEqual(response["tracking_number"], "123456789012")
         self.assertEqual(response["labels"][0]["content_base64"], "JVBERi0xLjQ=")
         self.assertEqual(response["warning"], "")
+
+    @patch("integrations.views.FedexClient.track")
+    def test_refreshes_and_persists_fedex_tracking_status_for_company_shipment(self, track):
+        shipment = FedexShipment.objects.create(
+            company=self.company,
+            created_by=self.user,
+            status=FedexShipment.Status.CREATED,
+            ship_date=date(2026, 12, 9),
+            service_type="INTERNATIONAL_PRIORITY",
+            pickup_type="DROPOFF_AT_FEDEX_LOCATION",
+            tracking_number="123456789012",
+            tracking_numbers=["123456789012"],
+            shipment_data={"sender": {}, "recipient": {}},
+        )
+        track.return_value = {
+            "output": {
+                "completeTrackResults": [{
+                    "trackResults": [{
+                        "latestStatusDetail": {
+                            "derivedCode": "PU",
+                            "statusByLocale": "Picked up",
+                        },
+                        "scanEvents": [{
+                            "eventType": "PU",
+                            "eventDescription": "Picked up",
+                            "date": "2026-12-09T12:00:00Z",
+                            "scanLocation": {"city": "Suzhou", "countryCode": "CN"},
+                        }],
+                    }],
+                }],
+            },
+        }
+        request = APIRequestFactory().post(
+            f"/api/integrations/fedex/shipments/{shipment.id}/track/",
+            {},
+            format="json",
+            **self.headers,
+        )
+        force_authenticate(request, user=self.user)
+
+        response = FedexShipmentTrackView.as_view()(request, shipment_id=shipment.id)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], "received")
+        self.assertEqual(response.data["location"], "Suzhou, CN")
+        track.assert_called_once_with("123456789012")
+        shipment.refresh_from_db()
+        self.assertEqual(shipment.shipment_data["tracking"]["status"], "received")
+        history = FedexShipmentHistoryView.list_for_company(self.company.id, self.user)
+        self.assertEqual(history["shipments"][0]["tracking"]["status"], "received")
 
     @override_settings(
         FEDEX_SHIPMENT_CREATION_ENABLED=True,
