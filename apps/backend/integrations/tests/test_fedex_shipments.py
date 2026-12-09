@@ -239,6 +239,74 @@ class FedexShipmentTests(TestCase):
         history = FedexShipmentHistoryView.list_for_company(self.company.id, self.user)
         self.assertEqual(history["shipments"][0]["tracking"]["status"], "received")
 
+    @patch("integrations.views.FedexClient.track")
+    def test_unknown_tracking_is_not_pending_and_old_results_require_refresh(self, track):
+        shipment = FedexShipment.objects.create(
+            company=self.company, created_by=self.user, cb_number="S123456789",
+            status=FedexShipment.Status.CREATED, ship_date=date(2026, 12, 9),
+            service_type="INTERNATIONAL_PRIORITY", pickup_type="DROPOFF_AT_FEDEX_LOCATION",
+            tracking_number="123456789012", tracking_numbers=["123456789012"],
+            shipment_data={
+                "sender": {}, "recipient": {},
+                "tracking": {
+                    "status": "pending", "description": "unrecognized_event",
+                    "location": "", "updated_at": "2026-12-09T12:00:00Z",
+                },
+            },
+        )
+        self.assertEqual(
+            FedexCreateShipmentView._shipment_response(shipment)["tracking"]["status"],
+            "unknown",
+        )
+        history = FedexShipmentHistoryView.list_for_company(self.company.id, self.user)
+        self.assertEqual(history["shipments"][0]["tracking"]["status"], "unknown")
+
+        def request():
+            req = APIRequestFactory().post(
+                f"/api/integrations/fedex/shipments/{shipment.id}/track/",
+                {}, format="json", **self.headers,
+            )
+            force_authenticate(req, user=self.user)
+            return FedexShipmentTrackView.as_view()(req, shipment_id=shipment.id)
+
+        def raw_status(code):
+            return {"output": {"completeTrackResults": [{"trackResults": [{
+                "latestStatusDetail": {"derivedCode": code, "statusByLocale": "Prueba"},
+            }]}]}}
+
+        track.return_value = raw_status("FUTURE_CODE")
+        self.assertEqual(request().data["status"], "unknown")
+        shipment.refresh_from_db()
+        self.assertEqual(shipment.shipment_data["tracking"]["status"], "unknown")
+        self.assertEqual(
+            FedexShipmentHistoryView.list_for_company(self.company.id, self.user)
+            ["shipments"][0]["tracking"]["status"],
+            "unknown",
+        )
+        track.return_value = {"output": {"completeTrackResults": [{"trackResults": [{}]}]}}
+        self.assertEqual(request().data["status"], "unknown")
+        track.return_value = raw_status("OC")
+        self.assertEqual(request().data["status"], "pending")
+        self.assertEqual(
+            FedexShipmentHistoryView.list_for_company(self.company.id, self.user)
+            ["shipments"][0]["tracking"]["status"],
+            "pending",
+        )
+        shipment.refresh_from_db()
+        saved = shipment.shipment_data["tracking"]
+        invalid_responses = (
+            {},
+            {"output": {"completeTrackResults": []}},
+            {"output": {"completeTrackResults": [
+                {"trackResults": [{"error": {"code": "NOT_FOUND"}}]}
+            ]}},
+        )
+        for invalid in invalid_responses:
+            track.return_value = invalid
+            self.assertEqual(request().status_code, 502)
+            shipment.refresh_from_db()
+            self.assertEqual(shipment.shipment_data["tracking"], saved)
+
     @override_settings(
         FEDEX_SHIPMENT_CREATION_ENABLED=True,
         FEDEX_ACCOUNT_NUMBER="test-account",

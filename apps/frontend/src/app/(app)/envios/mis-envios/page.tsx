@@ -80,7 +80,7 @@ type FedexHistoryShipment = {
   notification_status: NotificationStatus;
   notification_error: string;
   tracking: {
-    status: "pending" | "received" | "in_transit" | "delivered" | "delayed";
+    status: "pending" | "received" | "in_transit" | "delivered" | "delayed" | "unknown";
     description: string;
     location: string;
     updated_at: string | null;
@@ -126,6 +126,10 @@ const TRACKING_STATUS_LABEL: Record<string, { text: string; cls: string }> = {
   delayed: {
     text: "Retrasado / excepción",
     cls: "bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200",
+  },
+  unknown: {
+    text: "Estado desconocido",
+    cls: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200",
   },
 };
 
@@ -347,7 +351,8 @@ export default function MisEnviosPage() {
   const filteredFedex = fedexShipments.filter((shipment) =>
     routeKind(shipment.origin?.country_code, shipment.destination?.country_code) === routeFilter &&
     (!carrierFilter || carrierFilter === "fedex") &&
-    (!trackingStatusFilter || shipment.tracking.status === trackingStatusFilter)
+    (!trackingStatusFilter ||
+      (shipment.status === "created" && shipment.tracking?.status === trackingStatusFilter))
   );
   const filteredManual = manualShipments.filter((shipment) =>
     routeKind(shipment.origin_country, shipment.destination_country) === routeFilter &&
@@ -441,6 +446,7 @@ export default function MisEnviosPage() {
               <option value="in_transit">En tránsito</option>
               <option value="delivered">Entregado</option>
               <option value="delayed">Retrasado / excepción</option>
+              <option value="unknown">Estado desconocido</option>
             </select>
           </label>
         </div>
@@ -683,7 +689,6 @@ export default function MisEnviosPage() {
                     <th className="px-3 py-3">Estatus</th>
                     <th className="px-3 py-3">Estado de rastreo</th>
                     <th className="px-3 py-3">Etiquetas</th>
-                    {canResolveFedex && <th className="px-3 py-3">Revisión admin.</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/10">
@@ -764,6 +769,24 @@ export default function MisEnviosPage() {
                             {shipment.resolved_at && ` · ${formatDate(shipment.resolved_at)}`}
                           </p>
                         )}
+                        {canResolveFedex && shipment.status === "uncertain" && (
+                          <div className="mt-2 flex flex-col items-start gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void resolveFedexShipment(shipment, "confirm_created")}
+                              className="text-xs font-semibold text-emerald-700 underline dark:text-emerald-300"
+                            >
+                              Confirmar creado
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void resolveFedexShipment(shipment, "confirm_not_created")}
+                              className="text-xs font-semibold text-rose-700 underline dark:text-rose-300"
+                            >
+                              Confirmar no creado
+                            </button>
+                          </div>
+                        )}
                         {shipment.status === "created" && (
                           <FedexCreationNotification
                             key={`${shipment.id}-${shipment.notification_status}`}
@@ -778,12 +801,17 @@ export default function MisEnviosPage() {
                         {shipment.status === "created" ? (
                           <>
                             <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                              TRACKING_STATUS_LABEL[shipment.tracking?.status ?? "pending"]?.cls ??
-                              TRACKING_STATUS_LABEL.pending.cls
+                              TRACKING_STATUS_LABEL[shipment.tracking?.status ?? "unknown"]?.cls ??
+                              TRACKING_STATUS_LABEL.unknown.cls
                             }`}>
-                              {TRACKING_STATUS_LABEL[shipment.tracking?.status ?? "pending"]?.text ??
-                                TRACKING_STATUS_LABEL.pending.text}
+                              {TRACKING_STATUS_LABEL[shipment.tracking?.status ?? "unknown"]?.text ??
+                                TRACKING_STATUS_LABEL.unknown.text}
                             </span>
+                            {!shipment.tracking?.updated_at && (
+                              <p className="mt-1 text-xs text-slate-500 dark:text-white/60">
+                                Rastreo sin consultar; la guía creada no confirma la entrega a FedEx.
+                              </p>
+                            )}
                             {shipment.tracking?.description && (
                               <p className="mt-1 max-w-xs text-xs text-slate-600 dark:text-white/70">
                                 {shipment.tracking.description}
@@ -831,30 +859,6 @@ export default function MisEnviosPage() {
                             />
                           )}
                       </td>
-                      {canResolveFedex && (
-                        <td className="px-3 py-3">
-                          {shipment.status === "uncertain" ? (
-                            <div className="flex flex-col items-start gap-2">
-                              <button
-                                type="button"
-                                onClick={() => void resolveFedexShipment(shipment, "confirm_created")}
-                                className="text-xs font-semibold text-emerald-700 underline dark:text-emerald-300"
-                              >
-                                Confirmar creado
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void resolveFedexShipment(shipment, "confirm_not_created")}
-                                className="text-xs font-semibold text-rose-700 underline dark:text-rose-300"
-                              >
-                                Confirmar no creado
-                              </button>
-                            </div>
-                          ) : (
-                            <span className="text-xs text-slate-400">-</span>
-                          )}
-                        </td>
-                      )}
                     </tr>
                   ))}
                 </tbody>

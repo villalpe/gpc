@@ -128,6 +128,12 @@ and verify HS codes, origin, weights, and values against that invoice.
 The fictional China-to-US sandbox example is at
 `/examples/fedex-cn-us-sandbox.html`.
 
+In Mis envíos, FedEx tracking is refreshed manually per shipment and saved.
+An unrecognized FedEx status is displayed as unknown, not as pending.
+Previously saved pending results that do not identify their source status
+require a fresh tracking query to distinguish them from unknown statuses.
+Currently only the first tracking number is queried for multi-piece shipments.
+
 A CB can have only one active, created, or unresolved FedEx
 shipment per company. Definite FedEx rejections can be retried; timeouts and
 ambiguous outcomes remain blocked until an authorized company administrator
