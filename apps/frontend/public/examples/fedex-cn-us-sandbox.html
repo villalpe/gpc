@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Factura ficticia China - US - FedEx sandbox</title>
+  <style>
+    body { font: 15px/1.5 sans-serif; max-width: 820px; margin: 32px auto; padding: 0 20px; color: #222; }
+    .notice { border: 2px solid #a00000; padding: 12px; }
+    [contenteditable] { border-bottom: 1px dashed #555; padding: 2px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #888; padding: 7px; text-align: left; }
+    @media print { .instructions { display: none; } body { margin: 0; } }
+  </style>
+</head>
+<body>
+  <div class="instructions">
+    <h1>Ejemplo ficticio China → US para sandbox</h1>
+    <p>Completa los campos subrayados con datos ficticios consistentes con el formulario. Imprime esta página y selecciona Guardar como PDF; los cambios no se conservan al cerrar la página.</p>
+    <p>El artículo, código HS, país de fabricación y peso neto son inventados para la prueba; no representan necesariamente la mercancía del CB. Este documento no es válido para aduanas ni envíos reales. No introduzcas datos sensibles.</p>
+  </div>
+  <p class="notice"><strong>SANDBOX TEST ONLY — FICTITIOUS COMMERCIAL INVOICE — NOT FOR CUSTOMS</strong></p>
+  <h2>Commercial invoice</h2>
+  <p>Invoice number: <span contenteditable="true">TEST-CN-US-001</span><br>
+    Invoice date: <span contenteditable="true">YYYY-MM-DD</span><br>
+    CB reference: <span contenteditable="true">S000000000</span></p>
+  <p><strong>Shipper / exporter:</strong><br>
+    <span contenteditable="true">Fictitious shipper, street and number</span><br>
+    <span contenteditable="true">Suzhou, Jiangsu, 215129, China</span><br>
+    Phone: <span contenteditable="true">test phone</span></p>
+  <p><strong>Recipient / importer:</strong><br>
+    <span contenteditable="true">Fictitious recipient, street and number</span><br>
+    <span contenteditable="true">Farmington Hills, MI 48331, United States</span><br>
+    Phone: <span contenteditable="true">test phone</span></p>
+  <table>
+    <thead><tr><th>Description</th><th>HS code</th><th>Origin</th><th>Qty</th><th>Net weight</th><th>Unit price</th><th>Total</th></tr></thead>
+    <tbody><tr><td>Plastic office desk organizer</td><td>392610</td><td>CN</td><td>1</td><td>0.88 LB</td><td>USD 1.00</td><td>USD 1.00</td></tr></tbody>
+  </table>
+  <p>Total customs value: USD 1.00<br>
+    Package: 1 box; gross weight: 1.15 LB<br>
+    Dimensions: 14 × 11 × 2 IN</p>
+  <p>Purpose: fictitious sandbox test. No goods are being shipped.</p>
+</body>
+</html>

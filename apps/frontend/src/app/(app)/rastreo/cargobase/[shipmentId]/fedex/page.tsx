@@ -783,11 +783,18 @@ export default function FedexShipmentReviewPage() {
                 </p>
               )}
               {isChinaUs && (
-                <p className="mt-2 text-sm text-slate-700 dark:text-white/80">
-                  Para China → US, usa una descripción aduanal específica que coincida con la factura;
-                  evita términos genéricos como “Spare parts”. Confirma también el código HS, país de
-                  fabricación, pesos y valor de cada renglón.
-                </p>
+                <>
+                  <p className="mt-2 text-sm">
+                    <a className="font-semibold text-[#C1374A] underline" href="/examples/fedex-cn-us-sandbox.html" target="_blank" rel="noopener noreferrer">
+                      Abrir factura ficticia China → US para imprimir como PDF
+                    </a>
+                    {" "}(solo sandbox; los datos son inventados y no describen necesariamente la mercancía del CB).
+                  </p>
+                  <p className="mt-2 text-sm text-slate-700 dark:text-white/80">
+                    Usa una descripción aduanal específica que coincida con la factura; evita términos genéricos
+                    como “Spare parts”. Confirma también el código HS, país de fabricación, pesos y valor.
+                  </p>
+                </>
               )}
               <label className={`${label} mt-4`}>
                 Factura comercial PDF

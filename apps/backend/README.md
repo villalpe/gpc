@@ -125,6 +125,8 @@ contain fictional data and are not real customs documents. Verify all returned
 labels before using the email features. China-to-US currently requires the
 operator to provide a commercial invoice; use specific commodity descriptions
 and verify HS codes, origin, weights, and values against that invoice.
+The fictional China-to-US sandbox example is at
+`/examples/fedex-cn-us-sandbox.html`.
 
 A CB can have only one active, created, or unresolved FedEx
 shipment per company. Definite FedEx rejections can be retried; timeouts and
