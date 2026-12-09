@@ -5,7 +5,11 @@ import {
   fedexDomesticShipmentPayload,
   isInternationalFedexDraft,
 } from "./fedex";
-import { fedexRoute, fedexServices } from "./fedex-services";
+import {
+  fedexRoute,
+  fedexServices,
+  isFedexShipmentCreationSupported,
+} from "./fedex-services";
 
 describe("Cargobase to FedEx draft mapping", () => {
   it("omits customs fields when serializing a domestic shipment", () => {
@@ -183,5 +187,12 @@ describe("Cargobase to FedEx draft mapping", () => {
         (service) => !/freight/i.test(service.label) || !service.code
       )).toBe(true);
     }
+  });
+
+  it("supports sandbox creation for China to US and blocks unapproved routes", () => {
+    expect(isFedexShipmentCreationSupported(" CN ", "us")).toBe(true);
+    expect(isFedexShipmentCreationSupported("US", "CN")).toBe(true);
+    expect(isFedexShipmentCreationSupported("CN", "MX")).toBe(false);
+    expect(isFedexShipmentCreationSupported("", "US")).toBe(false);
   });
 });

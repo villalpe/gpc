@@ -14,7 +14,11 @@ import {
   type FedexPackage,
   type FedexParty,
 } from "@/lib/cargobase/fedex";
-import { fedexRoute, fedexServices } from "@/lib/cargobase/fedex-services";
+import {
+  fedexRoute,
+  fedexServices,
+  isFedexShipmentCreationSupported,
+} from "@/lib/cargobase/fedex-services";
 import { fedexAddressErrors, normalizeFedexAddress } from "@/lib/cargobase/fedex-address";
 import { rateValidationErrors } from "@/lib/cargobase/fedex-rate-errors";
 import FedexRates from "@/components/tracking/FedexRates";
@@ -244,16 +248,6 @@ export default function FedexShipmentReviewPage() {
     selectedRate.quoteKey === fedexRateQuoteKey(draft)
     ? selectedRate
     : null;
-  const isDomesticUs = Boolean(
-    draft &&
-      draft.sender.country_code.toUpperCase() === "US" &&
-      draft.recipient.country_code.toUpperCase() === "US"
-  );
-  const isUsCanada = Boolean(
-    draft &&
-      draft.sender.country_code.trim().toUpperCase() === "US" &&
-      draft.recipient.country_code.trim().toUpperCase() === "CA"
-  );
   const isMexicoUs = Boolean(
     draft &&
       draft.sender.country_code.trim().toUpperCase() === "MX" &&
@@ -274,7 +268,10 @@ export default function FedexShipmentReviewPage() {
       draft.sender.country_code.trim().toUpperCase() === "CN" &&
       draft.recipient.country_code.trim().toUpperCase() === "US"
   );
-  const requiresInvoice = isUsCanada || isMexicoUs || isUsChina || isMexicoChina || isChinaUs;
+  const isSupportedCreationRoute = draft
+    ? isFedexShipmentCreationSupported(draft.sender.country_code, draft.recipient.country_code)
+    : false;
+  const requiresInvoice = isInternational;
 
   useEffect(() => {
     let active = true;
@@ -472,7 +469,7 @@ export default function FedexShipmentReviewPage() {
       setError("Guarda las preferencias de correo antes de crear la guía.");
       return;
     }
-    if (!isDomesticUs && !requiresInvoice) {
+    if (!isSupportedCreationRoute) {
       setError("En esta etapa solo se pueden crear envíos US→US, US→Canadá, México→US, US→China, México→China y China→US.");
       return;
     }
@@ -965,7 +962,7 @@ export default function FedexShipmentReviewPage() {
             onReadyChange={setPreferencesReady}
           />
 
-          {!isDomesticUs && !requiresInvoice && (
+          {!isSupportedCreationRoute && (
             <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
               La creación de guías está habilitada por ahora solo para US→US, US→Canadá, México→US, US→China, México→China y China→US en sandbox.
             </p>
@@ -982,7 +979,7 @@ export default function FedexShipmentReviewPage() {
           </label>
           {!preferencesReady && <p className="text-sm text-amber-700">Carga y guarda los cambios de preferencias de correo antes de crear la guía.</p>}
           <div className="flex justify-end">
-            <button type="submit" disabled={creating || !confirmSandbox || (!isDomesticUs && !requiresInvoice) || (requiresInvoice && (!invoice || !invoiceReviewed)) || !preferencesReady} className="inline-flex items-center gap-2 rounded-xl bg-[#C1374A] px-5 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">
+            <button type="submit" disabled={creating || !confirmSandbox || !isSupportedCreationRoute || (requiresInvoice && (!invoice || !invoiceReviewed)) || !preferencesReady} className="inline-flex items-center gap-2 rounded-xl bg-[#C1374A] px-5 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">
               <PackageCheck className="h-4 w-4" /> {creating ? "Creando guía en sandbox..." : "Crear guía FedEx"}
             </button>
           </div>

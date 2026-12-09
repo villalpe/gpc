@@ -60,3 +60,8 @@ export function fedexServices(route: FedexRoute): Service[] {
   if (route === "international") return international;
   return [];
 }
+
+export function isFedexShipmentCreationSupported(origin: string, destination: string): boolean {
+  const route = `${origin.trim().toUpperCase()}-${destination.trim().toUpperCase()}`;
+  return new Set(["US-US", "US-CA", "MX-US", "US-CN", "MX-CN", "CN-US"]).has(route);
+}
