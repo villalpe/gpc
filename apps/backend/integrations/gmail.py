@@ -333,7 +333,15 @@ class GmailSearchView(APIView):
                     },
                     status=403,
                 )
-            logger.warning("Gmail API rejected search for connection %s.", connection.pk)
+            google_status = ""
+            try:
+                google_status = str(error.response.json().get("error", {}).get("status", ""))[:40]
+            except (AttributeError, ValueError):
+                pass
+            logger.warning(
+                "Gmail API rejected search for connection %s (HTTP %s %s).",
+                connection.pk, code, google_status,
+            )
             return Response({"detail": "Gmail no pudo completar la búsqueda."}, status=502)
         except requests.Timeout:
             logger.warning("Gmail search timed out for connection %s.", connection.pk)
