@@ -313,7 +313,10 @@ class GmailSearchView(APIView):
                     })
         except requests.HTTPError as error:
             code = error.response.status_code if error.response is not None else None
-            if code == 401:
+            from_token_endpoint = str(getattr(error.response, "url", "")).startswith(
+                GOOGLE_TOKEN_URL
+            )
+            if code == 401 or (code == 400 and from_token_endpoint):
                 return Response(
                     {
                         "detail": (

@@ -1,6 +1,7 @@
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlparse
 
+import requests
 from cryptography.fernet import Fernet
 from django.test import TestCase, override_settings
 from rest_framework.test import APIRequestFactory, force_authenticate
@@ -105,6 +106,19 @@ class GmailIntegrationTests(TestCase):
         response = GmailSearchView.as_view()(
             self.request("get", query_string="?cb_number=S123456789")
         )
+        self.assertEqual(response.status_code, 409)
+
+    def test_search_asks_to_reconnect_when_token_refresh_is_rejected(self):
+        GmailConnection.objects.create(
+            company=self.company, user=self.user, email_address="operator@gmail.com",
+            encrypted_refresh_token=Fernet(self.key).encrypt(b"refresh"),
+        )
+        rejected = Mock(status_code=400, url="https://oauth2.googleapis.com/token")
+        with patch("integrations.gmail.requests.post") as post:
+            post.return_value.raise_for_status.side_effect = requests.HTTPError(response=rejected)
+            response = GmailSearchView.as_view()(
+                self.request("get", query_string="?cb_number=S123456789")
+            )
         self.assertEqual(response.status_code, 409)
 
     def test_search_returns_thread_messages_with_cc_and_snippet_without_body(self):
