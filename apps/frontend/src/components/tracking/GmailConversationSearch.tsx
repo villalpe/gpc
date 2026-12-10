@@ -52,6 +52,7 @@ export default function GmailConversationSearch({
   const [hasSearched, setHasSearched] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [needsReconnect, setNeedsReconnect] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -155,12 +156,16 @@ export default function GmailConversationSearch({
     setSelectedMessage(null);
     setPreview(null);
     setHasSearched(true);
+    setNeedsReconnect(false);
     try {
       const response = await fetch(
         `/api/gmail/search?cb_number=${encodeURIComponent(shipment.cb_number)}`,
         { cache: "no-store" }
       );
       const data = await response.json();
+      if (response.status === 409 && /vuelve a conectar/i.test(String(data.detail))) {
+        setNeedsReconnect(true);
+      }
       if (!response.ok) throw new Error(data.detail || "No se pudo buscar el CB en Gmail.");
       setThreads(Array.isArray(data.threads) ? data.threads : []);
     } catch (reason) {
@@ -264,6 +269,12 @@ export default function GmailConversationSearch({
               disabled={loadingConnection || connecting}
               className="rounded-xl bg-[#C1374A] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
               {connecting ? "Abriendo Google..." : "Conectar mi Gmail"}
+            </button>
+          )}
+          {connected && needsReconnect && (
+            <button type="button" onClick={() => void connect()} disabled={connecting}
+              className="rounded-xl bg-[#C1374A] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+              {connecting ? "Abriendo Google..." : "Reconectar Gmail"}
             </button>
           )}
           {connected && (
