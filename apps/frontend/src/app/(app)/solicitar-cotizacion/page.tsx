@@ -23,6 +23,7 @@ import {
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import SatClaveProdServCombobox from "@/components/quotes/SatClaveProdServCombobox";
 import { SKYDROPX_PREFILL_KEY, type SkydropxPrefill } from "@/lib/cargobase/carriers";
+import { extractApiErrorMessage } from "@/lib/quotes/api-error";
 
 /* ───────────── Tipos ───────────── */
 
@@ -337,19 +338,6 @@ function validateAddressDetails(kindLabel: string, d: AddressDetails): string | 
   if (!d.contactEmail.trim()) return `${kindLabel}: el correo de quien recibe es obligatorio.`;
   if (d.country.trim().toUpperCase() !== "MX") return `${kindLabel}: solo se soporta MX por ahora.`;
   return null;
-}
-
-function extractApiErrorMessage(raw: unknown, fallback: string) {
-  if (!raw || typeof raw !== "object") return fallback;
-  const data = raw as Record<string, unknown>;
-  if (typeof data.message === "string" && data.message.trim()) return data.message;
-  if (typeof data.detail === "string" && data.detail.trim()) return data.detail;
-
-  for (const [k, v] of Object.entries(data)) {
-    if (Array.isArray(v) && v.length > 0) return `${k}: ${String(v[0])}`;
-    if (typeof v === "string" && v.trim()) return `${k}: ${v}`;
-  }
-  return fallback;
 }
 
 /* ───────────── Página ───────────── */
