@@ -2,6 +2,31 @@ import math
 
 from .mappers import build_customs_commodities
 
+RATE_ERROR_MESSAGES = {
+    "SYSTEM.UNAVAILABLE.EXCEPTION": (
+        "FedEx informó que su servicio no está disponible. Intenta nuevamente en unos minutos; "
+        "este error no identifica un dato incorrecto en el formulario."
+    ),
+    "INVALID.INPUT.EXCEPTION": (
+        "FedEx indicó que algún dato de la consulta no es válido, pero el código recibido "
+        "no identifica el campo. Revisa los datos del envío o consulta con soporte."
+    ),
+}
+
+
+def rate_error_detail(codes):
+    messages = []
+    for code in codes:
+        message = RATE_ERROR_MESSAGES.get(code)
+        if message and message not in messages:
+            messages.append(message)
+    if not codes or any(code not in RATE_ERROR_MESSAGES for code in codes):
+        messages.append(
+            "FedEx rechazó la consulta sin un detalle que GPC pueda identificar. "
+            "Consulta con soporte y proporciona el código mostrado, si está disponible."
+        )
+    return " ".join(messages)
+
 
 def build_rate_request(data, account_number):
     def address(party):

@@ -26,6 +26,10 @@ The estimated billing weight and rating method are displayed only when supplied
 by FedEx. Cargobase dimensions in centimetres are converted to the nearest whole
 inch (minimum one inch); operators must verify the result. The fixed packaging
 type `YOUR_PACKAGING` is only appropriate for customer-provided packaging.
+For rate errors, GPC identifies known FedEx error codes without exposing raw
+provider messages. `SYSTEM.UNAVAILABLE.EXCEPTION` indicates an unavailable
+service and does not identify a faulty form field. Unknown codes remain visible
+for support; they cannot reliably identify which field needs correction.
 
 Run `python manage.py migrate` to create the FedEx address, notification
 preference, shipment, label, and manual Cargobase shipment tables. Saved addresses are shared within the

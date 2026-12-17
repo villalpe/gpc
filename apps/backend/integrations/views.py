@@ -42,7 +42,7 @@ from .providers.fedex.mappers import (
     map_fedex_shipment,
     map_fedex_tracking,
 )
-from .providers.fedex.rates import build_rate_request, normalize_rate_response
+from .providers.fedex.rates import build_rate_request, normalize_rate_response, rate_error_detail
 from .providers.skydropx.client import SkydropxClient
 from .providers.skydropx.mappers import map_skydropx_shipments_list
 from .serializers import (
@@ -150,7 +150,7 @@ class FedexRatesView(APIView):
             logger.warning("FedEx rechazó la consulta de tarifas (HTTP %s).",
                            upstream.status_code if upstream is not None else "desconocido")
             return Response(
-                {"detail": "FedEx rechazó la consulta de tarifas.", "codes": codes},
+                {"detail": rate_error_detail(codes), "codes": codes},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
         except requests.Timeout:

@@ -156,6 +156,76 @@ class FedexRateTests(SimpleTestCase):
         response = FedexRatesView.as_view()(self.request())
         self.assertEqual(response.status_code, 504)
 
+    @patch("integrations.views.CanAccessQuotes.has_permission", return_value=True)
+    @patch("integrations.views.get_active_company_id", return_value="company")
+    @patch("integrations.views.can_view_price", return_value=True)
+    @patch("integrations.views.FedexClient.rates")
+    def test_service_unavailable_does_not_blame_shipment_data(
+        self, rate, _price, _company, _access
+    ):
+        upstream = requests.Response()
+        upstream.status_code = 503
+        upstream._content = (
+            b'{"errors":[{"code":"SYSTEM.UNAVAILABLE.EXCEPTION",'
+            b'"message":"private data should not be exposed"}]}'
+        )
+        rate.side_effect = requests.HTTPError(response=upstream)
+        response = FedexRatesView.as_view()(self.request())
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.data["codes"], ["SYSTEM.UNAVAILABLE.EXCEPTION"])
+        self.assertIn("servicio no está disponible", response.data["detail"])
+        self.assertIn("no identifica un dato incorrecto", response.data["detail"])
+        self.assertNotIn("private data", str(response.data))
+
+    @patch("integrations.views.CanAccessQuotes.has_permission", return_value=True)
+    @patch("integrations.views.get_active_company_id", return_value="company")
+    @patch("integrations.views.can_view_price", return_value=True)
+    @patch("integrations.views.FedexClient.rates")
+    def test_invalid_and_unknown_codes_do_not_claim_to_identify_a_field(
+        self, rate, _price, _company, _access
+    ):
+        upstream = requests.Response()
+        upstream.status_code = 400
+        upstream._content = (
+            b'{"errors":[{"code":"INVALID.INPUT.EXCEPTION","message":"sensitive value"},'
+            b'{"code":"NEW.ERROR.CODE","message":"another value"}]}'
+        )
+        rate.side_effect = requests.HTTPError(response=upstream)
+        response = FedexRatesView.as_view()(self.request())
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.data["codes"], ["INVALID.INPUT.EXCEPTION", "NEW.ERROR.CODE"])
+        self.assertIn("no identifica el campo", response.data["detail"])
+        self.assertIn("sin un detalle que GPC pueda identificar", response.data["detail"])
+        self.assertNotIn("sensitive value", str(response.data))
+        self.assertNotIn("another value", str(response.data))
+
+    @patch("integrations.views.CanAccessQuotes.has_permission", return_value=True)
+    @patch("integrations.views.get_active_company_id", return_value="company")
+    @patch("integrations.views.can_view_price", return_value=True)
+    @patch("integrations.views.FedexClient.rates")
+    def test_unparseable_provider_error_is_explicit(self, rate, _price, _company, _access):
+        upstream = requests.Response()
+        upstream.status_code = 500
+        upstream._content = b"not-json"
+        rate.side_effect = requests.HTTPError(response=upstream)
+        response = FedexRatesView.as_view()(self.request())
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.data["codes"], [])
+        self.assertIn("sin un detalle", response.data["detail"])
+
+    @patch("integrations.views.CanAccessQuotes.has_permission", return_value=True)
+    @patch("integrations.views.get_active_company_id", return_value="company")
+    @patch("integrations.views.can_view_price", return_value=True)
+    @patch("integrations.views.FedexClient.rates")
+    def test_validation_error_identifies_field_without_calling_fedex(
+        self, rate, _price, _company, _access
+    ):
+        self.payload["sender"]["state"] = "Texas"
+        response = FedexRatesView.as_view()(self.request())
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("state", response.data["sender"])
+        rate.assert_not_called()
+
     @override_settings(FEDEX_BASE_URL="https://apis.fedex.com")
     @patch("integrations.views.CanAccessQuotes.has_permission", return_value=True)
     @patch("integrations.views.get_active_company_id", return_value="company")
