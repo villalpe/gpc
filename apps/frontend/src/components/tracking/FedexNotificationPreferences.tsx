@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { rateValidationErrors } from "@/lib/cargobase/fedex-rate-errors";
+import FedexRequired from "./FedexRequired";
 
 type Recipient = {
   email: string;
@@ -103,13 +104,16 @@ export default function FedexNotificationPreferences({
       <div className="space-y-4 p-5">
       <p className="text-sm text-amber-700 dark:text-amber-300">
         {carrier === "fedex"
-          ? "Guarda las preferencias antes de crear la guía. Si seleccionas «Envío ha sido creado», se enviará un único aviso de prueba a la dirección configurada en el backend, nunca a estos contactos. Los demás avisos aún no se envían. Las etiquetas se envían por separado con el botón manual posterior a la creación. Los correos son independientes de las direcciones."
+          ? "Las preferencias no son necesarias para cotizar. No es obligatorio seleccionar avisos; si modificas las preferencias, guárdalas antes de crear la guía. Si seleccionas «Envío ha sido creado», se enviará un único aviso de prueba a la dirección configurada en el backend, nunca a estos contactos. Los demás avisos aún no se envían. Las etiquetas se envían por separado con el botón manual posterior a la creación. Los correos son independientes de las direcciones."
           : "Estas preferencias se guardan para DHL, pero por ahora no envían notificaciones ni crean guías."}
       </p>
       {groups.map(({ key, title }) => (
         <fieldset key={key} disabled={loading || loadFailed || saving} className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-white/10">
           <legend className="font-semibold">{title}</legend>
           <label className="block text-sm font-medium">Correo electrónico
+            {events.some(({ key: eventKey }) => preferences[key][eventKey]) && (
+              <FedexRequired for="notification" />
+            )}
             <input type="email" value={preferences[key].email} readOnly={key === "other"}
               onChange={(event) => {
                 const email = event.target.value;

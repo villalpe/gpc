@@ -10,6 +10,7 @@ import {
   selectedRateSummary,
 } from "@/lib/cargobase/fedex-rate-presentation";
 import { fedexRoute, fedexServices } from "@/lib/cargobase/fedex-services";
+import FedexRequired from "./FedexRequired";
 
 type Rate = {
   service_type: string;
@@ -212,6 +213,10 @@ export default function FedexRates({
         paquetes, empaque y modalidad antes de consultar.
         {isInternationalFedexDraft(draft) && " En rutas internacionales completa también los datos aduanales de cada paquete."}
       </p>
+      <p className="mt-2 text-sm text-slate-600 dark:text-white/70">
+        Para esta consulta se usa la cuenta FedEx configurada en el sistema. Quién paga el
+        transporte y el servicio se eligen para crear la guía, no para consultar tarifas.
+      </p>
       <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
         Son estimaciones; no garantizan disponibilidad ni incluyen necesariamente
         aduanas, seguros, servicios especiales o el costo de una recolección futura.
@@ -221,6 +226,7 @@ export default function FedexRates({
         {additionalDates.map((date, index) => (
           <label key={index} className="text-sm font-medium">
             Fecha adicional {index + 1}
+            <FedexRequired for="rates" />
             <span className="mt-1 flex gap-2">
               <input
                 type="date"

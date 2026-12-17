@@ -115,6 +115,21 @@ class FedexShipmentTests(TestCase):
             ],
         }
 
+    def test_domestic_creation_requires_payer_but_not_party_email_or_state(self):
+        self.payload["sender"]["country_code"] = "US"
+        self.payload["sender"]["state"] = ""
+        self.payload["recipient"]["state"] = ""
+        self.payload["sender"]["email_address"] = ""
+        self.payload["recipient"]["email_address"] = ""
+        self.payload.pop("payment_type")
+        serializer = FedexCreateShipmentSerializer(data=self.payload)
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("payment_type", serializer.errors)
+
+        self.payload["payment_type"] = "SENDER"
+        serializer = FedexCreateShipmentSerializer(data=self.payload)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
     def test_builds_international_fedex_shipment_and_customs_data(self):
         self.payload["duties_payment_type"] = "SENDER"
         serializer = FedexCreateShipmentSerializer(data=self.payload)

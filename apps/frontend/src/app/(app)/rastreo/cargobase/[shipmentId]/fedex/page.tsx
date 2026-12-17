@@ -22,6 +22,7 @@ import {
 import { fedexAddressErrors, normalizeFedexAddress } from "@/lib/cargobase/fedex-address";
 import { rateValidationErrors } from "@/lib/cargobase/fedex-rate-errors";
 import FedexRates from "@/components/tracking/FedexRates";
+import FedexRequired from "@/components/tracking/FedexRequired";
 import FedexSavedAddresses from "@/components/tracking/FedexSavedAddresses";
 import FedexPayers from "@/components/tracking/FedexPayers";
 import FedexNotificationPreferences from "@/components/tracking/FedexNotificationPreferences";
@@ -63,6 +64,7 @@ function Field({
   step,
   placeholder,
   inputClassName,
+  requiredFor = "shipment",
 }: {
   title: string;
   value: string;
@@ -72,10 +74,12 @@ function Field({
   step?: string;
   placeholder?: string;
   inputClassName?: string;
+  requiredFor?: "both" | "shipment" | "email";
 }) {
   return (
     <label className={label}>
       {title}
+      {required && <FedexRequired for={requiredFor} />}
       <input
         className={`${input} ${inputClassName ?? ""}`}
         type={type}
@@ -95,16 +99,19 @@ function SelectField({
   onChange,
   options,
   required = false,
+  requiredFor = "shipment",
 }: {
   title: string;
   value: string;
   onChange: (value: string) => void;
   options: string[];
   required?: boolean;
+  requiredFor?: "both" | "shipment";
 }) {
   return (
     <label className={label}>
       {title}
+      {required && <FedexRequired for={requiredFor} />}
       <select
         className={input}
         value={value}
@@ -170,6 +177,7 @@ function PartyFields({
         <Field title="Correo" type="email" value={party.email_address} onChange={set("email_address")} />
         <label className={label}>
           Dirección (hasta 3 líneas)
+          <FedexRequired for="shipment" />
           <textarea
             className={input}
             rows={3}
@@ -192,12 +200,13 @@ function PartyFields({
         </label>
         <Field title="Ciudad" value={party.city} onChange={set("city")} required />
         <Field title="Estado / provincia (código)" value={party.state} onChange={set("state")} />
-        <Field title="Código postal" value={party.postal_code} onChange={set("postal_code")} required />
+        <Field title="Código postal" value={party.postal_code} onChange={set("postal_code")} required requiredFor="both" />
         <Field
           title="País (código ISO de 2 letras)"
           value={party.country_code}
           onChange={set("country_code")}
           required
+          requiredFor="both"
           placeholder="MX"
         />
       </div>
@@ -616,6 +625,14 @@ export default function FedexShipmentReviewPage() {
           Revisa y completa los datos. No se creará la guía hasta que confirmes el formulario.
           {isInternational && " Por ser internacional, se validarán los datos aduanales antes de enviar a FedEx."}
         </p>
+        {!created && (
+          <p className="mt-2 text-sm text-slate-700 dark:text-white/80">
+            <span className="font-bold text-rose-700 dark:text-rose-300">*</span> indica un dato
+            obligatorio; la etiqueta señala si se necesita para tarifas, para la guía o para ambas.
+            Algunos requisitos aparecen solo según la ruta o el pagador. FedEx puede solicitar
+            datos adicionales según el envío.
+          </p>
+        )}
       </header>
 
       {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">{error}</p>}
@@ -661,6 +678,7 @@ export default function FedexShipmentReviewPage() {
               value={draft.recipient_email}
               onChange={(value) => setDraft((current) => current ? { ...current, recipient_email: value } : current)}
               required
+              requiredFor="email"
             />
             <button
               type="button"
@@ -685,9 +703,10 @@ export default function FedexShipmentReviewPage() {
           <section className={card}>
             <h2 className="mb-4 text-lg font-semibold">Configuración FedEx</h2>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field title="Fecha de envío" type="date" value={draft.ship_date} onChange={(value) => setDraft({ ...draft, ship_date: value })} required />
+              <Field title="Fecha de envío" type="date" value={draft.ship_date} onChange={(value) => setDraft({ ...draft, ship_date: value })} required requiredFor="both" />
               <label className={label}>
                 Servicio FedEx
+                <FedexRequired for="shipment" />
                 <select
                   className={input}
                   value={draft.service_type}
@@ -710,6 +729,7 @@ export default function FedexShipmentReviewPage() {
               </label>
               <label className={label}>
                 Entrega o recolección
+                <FedexRequired for="both" />
                 <select
                   className={input}
                   value={draft.pickup_type}
@@ -726,6 +746,7 @@ export default function FedexShipmentReviewPage() {
                 </span>
               </label>
               <label className={label}>Tipo de empaque FedEx
+                <FedexRequired for="both" />
                 <input className={input} value="YOUR_PACKAGING" readOnly />
                 <span className="mt-1 block text-xs font-normal text-slate-500">Solo para empaque propio.</span>
               </label>
@@ -795,6 +816,7 @@ export default function FedexShipmentReviewPage() {
               )}
               <label className={`${label} mt-4`}>
                 Factura comercial PDF
+                <FedexRequired for="shipment" />
                 <input
                   type="file"
                   accept=".pdf,application/pdf"
@@ -808,7 +830,7 @@ export default function FedexShipmentReviewPage() {
               </label>
               <label className="mt-4 flex gap-2 text-sm">
                 <input type="checkbox" checked={invoiceReviewed} onChange={(event) => setInvoiceReviewed(event.target.checked)} />
-                <span>Confirmo que revisé la factura y que los datos aduanales capturados coinciden con ella.</span>
+                <span>Confirmo que revisé la factura y que los datos aduanales capturados coinciden con ella.<FedexRequired for="shipment" /></span>
               </label>
             </section>
           )}
@@ -842,7 +864,8 @@ export default function FedexShipmentReviewPage() {
           <section className={card}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold">Paquetes y mercancías</h2>
+                <h2 className="text-lg font-semibold">Paquetes y mercancías<FedexRequired for="both" /></h2>
+                <p className="text-sm text-slate-500 dark:text-white/60">Agrega al menos un paquete.</p>
                 <p className="text-sm text-slate-500 dark:text-white/60">Cada renglón representa unidades con las mismas medidas y peso.</p>
                 <p className="text-sm text-amber-700 dark:text-amber-300">Las medidas recibidas en centímetros se convierten a pulgadas enteras redondeadas; revisa las medidas antes de cotizar.</p>
               </div>
@@ -896,23 +919,24 @@ export default function FedexShipmentReviewPage() {
                     )}
                   </div>
                   <div className="grid gap-4 sm:grid-cols-3">
-                    <Field title="Cantidad" type="number" step="1" value={item.quantity} onChange={(value) => updatePackage(index, "quantity", value)} required />
-                    <Field title="Peso por unidad" type="number" step="0.001" value={item.weight} onChange={(value) => updatePackage(index, "weight", value)} required />
-                    <SelectField title="Unidad de peso" value={item.weight_units} onChange={(value) => updatePackage(index, "weight_units", value)} required options={["KG", "LB"]} />
-                    <Field title="Largo" type="number" step="1" value={item.length} onChange={(value) => updatePackage(index, "length", value)} required />
-                    <Field title="Ancho" type="number" step="1" value={item.width} onChange={(value) => updatePackage(index, "width", value)} required />
-                    <Field title="Alto" type="number" step="1" value={item.height} onChange={(value) => updatePackage(index, "height", value)} required />
-                    <SelectField title="Unidad de dimensiones" value={item.dimension_units} onChange={(value) => updatePackage(index, "dimension_units", value)} required options={["CM", "IN"]} />
+                    <Field title="Cantidad" type="number" step="1" value={item.quantity} onChange={(value) => updatePackage(index, "quantity", value)} required requiredFor="both" />
+                    <Field title="Peso por unidad" type="number" step="0.001" value={item.weight} onChange={(value) => updatePackage(index, "weight", value)} required requiredFor="both" />
+                    <SelectField title="Unidad de peso" value={item.weight_units} onChange={(value) => updatePackage(index, "weight_units", value)} required requiredFor="both" options={["KG", "LB"]} />
+                    <Field title="Largo" type="number" step="1" value={item.length} onChange={(value) => updatePackage(index, "length", value)} required requiredFor="both" />
+                    <Field title="Ancho" type="number" step="1" value={item.width} onChange={(value) => updatePackage(index, "width", value)} required requiredFor="both" />
+                    <Field title="Alto" type="number" step="1" value={item.height} onChange={(value) => updatePackage(index, "height", value)} required requiredFor="both" />
+                    <SelectField title="Unidad de dimensiones" value={item.dimension_units} onChange={(value) => updatePackage(index, "dimension_units", value)} required requiredFor="both" options={["CM", "IN"]} />
                     {isInternational && (
                       <>
                         <div className="sm:col-span-3">
                           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                            <h4 className="font-medium">Mercancías / datos aduanales</h4>
+                            <h4 className="font-medium">Mercancías / datos aduanales<FedexRequired for="both" /></h4>
                             <button type="button" onClick={() => addCommodity(index)} className="text-sm font-semibold text-[#C1374A]">Agregar mercancía</button>
                           </div>
                           <p className="mb-3 text-xs text-slate-500 dark:text-white/60">
                             Captura el valor unitario y el valor total de cada mercancía según la
-                            factura. La cantidad y el valor total corresponden al renglón completo.
+                            factura. Agrega al menos una mercancía por paquete. La cantidad y el
+                            valor total corresponden al renglón completo.
                           </p>
                           <div className="space-y-4">
                             {item.customs_items.map((commodity, commodityIndex) => (
@@ -931,15 +955,15 @@ export default function FedexShipmentReviewPage() {
                                   )}
                                 </div>
                                 <div className="grid gap-4 sm:grid-cols-3">
-                                  <Field title="Descripción aduanal" value={commodity.description} onChange={(value) => updateCommodity(index, commodityIndex, "description", value)} required />
-                                  <Field title="Código HS" value={commodity.hs_code} onChange={(value) => updateCommodity(index, commodityIndex, "hs_code", value)} required />
-                                  <Field title="País de fabricación (ISO 2 letras)" value={commodity.origin_country} onChange={(value) => updateCommodity(index, commodityIndex, "origin_country", value.toUpperCase())} required />
-                                  <Field title="Cantidad de mercancía" type="number" step="1" value={commodity.quantity} onChange={(value) => updateCommodity(index, commodityIndex, "quantity", value)} required />
-                                  <Field title="Peso de mercancía" type="number" step="0.001" value={commodity.weight} onChange={(value) => updateCommodity(index, commodityIndex, "weight", value)} required />
-                                  <SelectField title="Unidad de peso" value={commodity.weight_units} onChange={(value) => updateCommodity(index, commodityIndex, "weight_units", value)} required options={["KG", "LB"]} />
-                                  <Field title="Valor unitario" type="number" step="0.01" value={commodity.unit_price} onChange={(value) => updateCommodity(index, commodityIndex, "unit_price", value)} required />
-                                  <Field title="Valor aduanal total" type="number" step="0.01" value={commodity.customs_value} onChange={(value) => updateCommodity(index, commodityIndex, "customs_value", value)} required />
-                                  <Field title="Moneda (ISO 3 letras)" value={commodity.customs_currency} onChange={(value) => updateCommodity(index, commodityIndex, "customs_currency", value.toUpperCase())} required placeholder="USD" />
+                                  <Field title="Descripción aduanal" value={commodity.description} onChange={(value) => updateCommodity(index, commodityIndex, "description", value)} required requiredFor="both" />
+                                  <Field title="Código HS" value={commodity.hs_code} onChange={(value) => updateCommodity(index, commodityIndex, "hs_code", value)} required requiredFor="both" />
+                                  <Field title="País de fabricación (ISO 2 letras)" value={commodity.origin_country} onChange={(value) => updateCommodity(index, commodityIndex, "origin_country", value.toUpperCase())} required requiredFor="both" />
+                                  <Field title="Cantidad de mercancía" type="number" step="1" value={commodity.quantity} onChange={(value) => updateCommodity(index, commodityIndex, "quantity", value)} required requiredFor="both" />
+                                  <Field title="Peso de mercancía" type="number" step="0.001" value={commodity.weight} onChange={(value) => updateCommodity(index, commodityIndex, "weight", value)} required requiredFor="both" />
+                                  <SelectField title="Unidad de peso" value={commodity.weight_units} onChange={(value) => updateCommodity(index, commodityIndex, "weight_units", value)} required requiredFor="both" options={["KG", "LB"]} />
+                                  <Field title="Valor unitario" type="number" step="0.01" value={commodity.unit_price} onChange={(value) => updateCommodity(index, commodityIndex, "unit_price", value)} required requiredFor="both" />
+                                  <Field title="Valor aduanal total" type="number" step="0.01" value={commodity.customs_value} onChange={(value) => updateCommodity(index, commodityIndex, "customs_value", value)} required requiredFor="both" />
+                                  <Field title="Moneda (ISO 3 letras)" value={commodity.customs_currency} onChange={(value) => updateCommodity(index, commodityIndex, "customs_currency", value.toUpperCase())} required requiredFor="both" placeholder="USD" />
                                 </div>
                               </div>
                             ))}
@@ -975,7 +999,7 @@ export default function FedexShipmentReviewPage() {
               required
               className="mt-0.5 h-4 w-4 accent-[#C1374A]"
             />
-            <span>Confirmo que esta solicitud creará una guía FedEx en el entorno sandbox y que revisaré su resultado antes de repetirla.</span>
+            <span>Confirmo que esta solicitud creará una guía FedEx en el entorno sandbox y que revisaré su resultado antes de repetirla.<FedexRequired for="shipment" /></span>
           </label>
           {!preferencesReady && <p className="text-sm text-amber-700">Carga y guarda los cambios de preferencias de correo antes de crear la guía.</p>}
           <div className="flex justify-end">

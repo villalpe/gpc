@@ -62,6 +62,8 @@ class FedexRateTests(SimpleTestCase):
         self.assertEqual(shipment["rateRequestType"], ["ACCOUNT"])
         self.assertNotIn("customsClearanceDetail", shipment)
         self.assertTrue(payload["rateRequestControlParameters"]["returnTransitTimes"])
+        self.assertNotIn("payment_type", serializer.validated_data)
+        self.assertNotIn("shippingChargesPayment", shipment)
 
     def test_international_rate_requires_and_maps_actual_customs(self):
         self.payload["recipient"]["country_code"] = "CA"

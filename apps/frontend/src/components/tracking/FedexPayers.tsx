@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import FedexRequired from "./FedexRequired";
 
 type Payer = { id: number; label: string; last_four: string };
 
@@ -65,6 +66,12 @@ export default function FedexPayers({
   const style = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-white/20 dark:bg-slate-900 dark:text-white";
   return (
     <div className="space-y-3">
+      <p className="text-sm font-medium">
+        Cuenta FedEx del tercero<FedexRequired for="shipment" />
+        <span className="mt-1 block text-xs font-normal">
+          Selecciona una cuenta guardada o escribe una cuenta nueva.
+        </span>
+      </p>
       <label className="block text-sm">Cuenta de tercero guardada
         <select className={style} value={selected ?? ""} onChange={(event) => {
           onSelect(event.target.value ? Number(event.target.value) : null);

@@ -26,6 +26,11 @@ The estimated billing weight and rating method are displayed only when supplied
 by FedEx. Cargobase dimensions in centimetres are converted to the nearest whole
 inch (minimum one inch); operators must verify the result. The fixed packaging
 type `YOUR_PACKAGING` is only appropriate for customer-provided packaging.
+The review form marks which fields are required for rates, shipment creation,
+or both. Rate estimates use `FEDEX_ACCOUNT_NUMBER`; the shipment transport payer
+is selected separately when creating the label. International rates and
+shipments require commodity details, while the invoice and duties payer are
+required for international shipment creation.
 For rate errors, GPC identifies known FedEx error codes without exposing raw
 provider messages. `SYSTEM.UNAVAILABLE.EXCEPTION` indicates an unavailable
 service and does not identify a faulty form field. Unknown codes remain visible
