@@ -34,6 +34,8 @@ async function authorizedFetch(method: HttpMethod, path: string, body?: unknown)
     path.startsWith("/integrations/dhl/") ||
     path.startsWith("/integrations/fedex/rates/") ||
     path.startsWith("/integrations/fedex/addresses/") ||
+    path.startsWith("/integrations/fedex/shipment-templates/") ||
+    path.startsWith("/integrations/fedex/commodity-templates/") ||
     path.startsWith("/integrations/fedex/payers/") ||
     path.startsWith("/integrations/fedex/preferences/") ||
     path.startsWith("/integrations/fedex/shipments/") ||

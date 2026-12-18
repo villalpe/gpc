@@ -1000,6 +1000,7 @@ class FedexShipmentTests(TestCase):
         self.assertEqual(response.data["notification_status"], "sent")
         shipment = FedexShipment.objects.get(pk=response.data["id"])
         self.assertEqual(shipment.notification_groups, ["sender", "recipient"])
+        self.assertTrue(shipment.shipment_data["notification_preferences"]["sender"]["created"])
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ["test-inbox@example.test"])
         self.assertEqual(mail.outbox[0].attachments, [])

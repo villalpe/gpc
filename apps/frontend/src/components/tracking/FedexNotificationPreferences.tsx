@@ -12,7 +12,7 @@ type Recipient = {
   delivered: boolean;
 };
 type Group = "sender" | "recipient" | "other" | "requester";
-type Preferences = Record<Group, Recipient>;
+export type FedexPreferences = Record<Group, Recipient>;
 const groups: { key: Group; title: string }[] = [
   { key: "sender", title: "Correo del remitente" },
   { key: "recipient", title: "Correo del destinatario" },
@@ -31,7 +31,7 @@ function empty(email: string): Recipient {
 
 export default function FedexNotificationPreferences({
   cbNumber, senderEmail, recipientEmail, requesterEmail, onRequesterEmailChange, onReadyChange,
-  carrier = "fedex",
+  carrier = "fedex", templatePreferences,
 }: {
   cbNumber: string;
   senderEmail: string;
@@ -40,8 +40,9 @@ export default function FedexNotificationPreferences({
   onRequesterEmailChange: (email: string) => void;
   onReadyChange: (ready: boolean) => void;
   carrier?: "fedex" | "dhl";
+  templatePreferences?: FedexPreferences | null;
 }) {
-  const [preferences, setPreferences] = useState<Preferences>(() => ({
+  const [preferences, setPreferences] = useState<FedexPreferences>(() => ({
     sender: empty(senderEmail), recipient: empty(recipientEmail),
     other: empty("uslogistics@globalpackcenter.com"), requester: empty(requesterEmail),
   }));
@@ -57,11 +58,17 @@ export default function FedexNotificationPreferences({
         const response = await fetch(`/api/${carrier}/preferences/${cbNumber}`);
         const data = await response.json();
         if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "No se pudieron cargar las preferencias.");
-        if (active && data.preferences) {
-          setPreferences(data.preferences);
-          onRequesterEmailChange(data.preferences.requester.email);
+        const next = templatePreferences ?? data.preferences;
+        if (active && next) {
+          setPreferences(next);
+          onRequesterEmailChange(next.requester.email);
         }
-        if (active) onReadyChange(true);
+        if (active) {
+          onReadyChange(!templatePreferences);
+          if (templatePreferences) {
+            setMessage("Revisa y guarda las preferencias copiadas para este CB.");
+          }
+        }
       } catch (error) {
         if (active) {
           setLoadFailed(true);
@@ -73,7 +80,7 @@ export default function FedexNotificationPreferences({
     }
     void load();
     return () => { active = false; };
-  }, [carrier, cbNumber, onRequesterEmailChange, onReadyChange]);
+  }, [carrier, cbNumber, onRequesterEmailChange, onReadyChange, templatePreferences]);
 
   async function save() {
     setSaving(true);

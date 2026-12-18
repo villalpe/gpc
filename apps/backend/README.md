@@ -31,6 +31,17 @@ or both. Rate estimates use `FEDEX_ACCOUNT_NUMBER`; the shipment transport payer
 is selected separately when creating the label. International rates and
 shipments require commodity details, while the invoice and duties payer are
 required for international shipment creation.
+
+The FedEx review page can preview and apply the most recent created shipment
+per company and sender name/address. It copies parties and package dimensions,
+not the CB number, service, date, invoice, payment accounts, or customs items.
+Notification preferences are snapshotted for new shipments and must be reviewed
+and saved to the current CB when reused. Older shipments can show the preferences
+currently saved for their CB, identified as potentially changed; if unavailable,
+the current preferences remain unchanged. Named commodity templates are stored
+per company and are applied separately. Operators must review all reused details,
+especially customs descriptions and values, against the new shipment and invoice.
+
 For rate errors, GPC identifies known FedEx error codes without exposing raw
 provider messages. `SYSTEM.UNAVAILABLE.EXCEPTION` indicates an unavailable
 service and does not identify a faulty form field. Unknown codes remain visible

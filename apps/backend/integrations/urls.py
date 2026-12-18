@@ -6,6 +6,7 @@ from .gmail import GmailConnectionView, GmailOAuthCallbackView, GmailOAuthStartV
 from .gmail_reply import GmailReplyPreviewView, GmailReplySendView
 from .manual_shipments import ManualShipmentProofView, ManualShipmentView
 from .views import (
+    FedexCommodityTemplatesView,
     FedexCreateShipmentView,
     FedexCreationNotificationRetryView,
     FedexEmailShipmentView,
@@ -14,6 +15,7 @@ from .views import (
     FedexSavedAddressesView,
     FedexShipmentLabelView,
     FedexShipmentResolveView,
+    FedexShipmentTemplatesView,
     FedexShipmentTrackView,
     FedexTrackView,
     SkydropxShipmentsView,
@@ -40,6 +42,14 @@ urlpatterns = [
     path("fedex/track/", FedexTrackView.as_view(), name="fedex-track"),
     path("fedex/rates/", FedexRatesView.as_view(), name="fedex-rates"),
     path("fedex/addresses/", FedexSavedAddressesView.as_view(), name="fedex-addresses"),
+    path(
+        "fedex/shipment-templates/", FedexShipmentTemplatesView.as_view(),
+        name="fedex-shipment-templates",
+    ),
+    path(
+        "fedex/commodity-templates/", FedexCommodityTemplatesView.as_view(),
+        name="fedex-commodity-templates",
+    ),
     path("fedex/payers/", FedexSavedPayersView.as_view(), name="fedex-payers"),
     re_path(
         r"^fedex/preferences/(?P<cb_number>S\d{9})/$",

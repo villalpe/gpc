@@ -42,6 +42,17 @@ class FedexSavedAddress(models.Model):
         indexes = [models.Index(fields=["company", "created_at"])]
 
 
+class FedexCommodityTemplate(models.Model):
+    company = models.ForeignKey("companies.Company", on_delete=models.CASCADE)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    name = models.CharField(max_length=120)
+    commodity = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+
 class FedexSavedPayer(models.Model):
     company = models.ForeignKey("companies.Company", on_delete=models.CASCADE)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)

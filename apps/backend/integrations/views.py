@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import smtplib
+import unicodedata
 
 import requests
 from django.conf import settings
@@ -29,6 +30,7 @@ from .fedex_notifications import GROUP_LABELS, send_creation_notification
 from .fedex_payers import decrypt_payer
 from .models import (
     CargobaseManualShipment,
+    FedexCommodityTemplate,
     FedexNotificationPreferences,
     FedexSavedAddress,
     FedexSavedPayer,
@@ -46,9 +48,12 @@ from .providers.fedex.rates import build_rate_request, normalize_rate_response, 
 from .providers.skydropx.client import SkydropxClient
 from .providers.skydropx.mappers import map_skydropx_shipments_list
 from .serializers import (
+    FedexCommoditySerializer,
     FedexCreateShipmentSerializer,
     FedexEmailShipmentSerializer,
     FedexNotificationPreferencesSerializer,
+    FedexPackageSerializer,
+    FedexPartySerializer,
     FedexRateSerializer,
     FedexSavedAddressSerializer,
     FedexTrackRequestSerializer,
@@ -81,6 +86,121 @@ class FedexSavedAddressesView(FedexCompanyDataView):
             company_id=company_id, created_by=request.user, **serializer.validated_data
         )
         return Response(FedexSavedAddressSerializer(address).data, status=status.HTTP_201_CREATED)
+
+
+class FedexShipmentTemplatesView(FedexCompanyDataView):
+    def get(self, request):
+        company_id = self.company_id(request)
+        items = []
+        seen = set()
+        saved_preferences = dict(
+            FedexNotificationPreferences.objects.filter(company_id=company_id)
+            .values_list("cb_number", "preferences")
+        )
+        shipments = FedexShipment.objects.filter(
+            company_id=company_id, status=FedexShipment.Status.CREATED,
+        ).order_by("-created_at", "-id")
+        for shipment in shipments.iterator():
+            data = shipment.shipment_data
+            if not isinstance(data, dict):
+                continue
+            sender, recipient, packages = (
+                data.get("sender"), data.get("recipient"), data.get("packages")
+            )
+            if not isinstance(sender, dict) or not isinstance(recipient, dict):
+                logger.warning("FedEx shipment %s has invalid template parties.", shipment.pk)
+                continue
+            street_lines = sender.get("street_lines")
+            if not isinstance(street_lines, list) or not all(
+                isinstance(line, str) for line in street_lines
+            ):
+                logger.warning("FedEx shipment %s has an invalid template address.", shipment.pk)
+                continue
+            parts = [
+                sender.get("company_name"), *street_lines, sender.get("city"),
+                sender.get("state"), sender.get("postal_code"), sender.get("country_code"),
+            ]
+            if not all(isinstance(part, str) for part in parts) or not all(
+                (sender.get("company_name", "").strip(), any(s.strip() for s in street_lines),
+                 sender.get("country_code", "").strip())
+            ):
+                logger.warning("FedEx shipment %s is missing template address fields.", shipment.pk)
+                continue
+            package_data = [
+                {key: value for key, value in package.items() if key != "customs_items"}
+                for package in packages if isinstance(package, dict)
+            ] if isinstance(packages, list) else []
+            if (
+                not FedexPartySerializer(data=sender).is_valid()
+                or not FedexPartySerializer(data=recipient).is_valid()
+                or not packages or len(package_data) != len(packages)
+                or not FedexPackageSerializer(data=package_data, many=True).is_valid()
+            ):
+                logger.warning("FedEx shipment %s has invalid template data.", shipment.pk)
+                continue
+            key = tuple(" ".join(unicodedata.normalize("NFKC", x).split()).casefold()
+                        for x in parts)
+            if key in seen:
+                continue
+            seen.add(key)
+            party_fields = (
+                "company_name", "person_name", "phone_number", "email_address",
+                "street_lines", "city", "state", "postal_code", "country_code",
+            )
+            package_fields = (
+                "quantity", "weight", "weight_units", "length", "width", "height",
+                "dimension_units",
+            )
+            source = "snapshot" if "notification_preferences" in data else "saved"
+            preferences = (
+                data["notification_preferences"] if source == "snapshot"
+                else saved_preferences.get(shipment.cb_number)
+            )
+            if preferences is not None:
+                preference_serializer = FedexNotificationPreferencesSerializer(data=preferences)
+                if preference_serializer.is_valid():
+                    preferences = preference_serializer.validated_data
+                else:
+                    logger.warning(
+                        "FedEx shipment %s has invalid template preferences.", shipment.pk
+                    )
+                    preferences = None
+            if preferences is None:
+                source = None
+            items.append({
+                "id": shipment.id, "cb_number": shipment.cb_number,
+                "created_at": shipment.created_at.isoformat(),
+                "sender": {field: sender.get(field, "") for field in party_fields},
+                "recipient": {field: recipient.get(field, "") for field in party_fields},
+                "packages": [
+                    {field: package.get(field, "") for field in package_fields}
+                    for package in packages if isinstance(package, dict)
+                ],
+                "preferences": preferences,
+                "preferences_source": source,
+            })
+        return Response({"templates": items})
+
+
+class FedexCommodityTemplatesView(FedexCompanyDataView):
+    def get(self, request):
+        items = FedexCommodityTemplate.objects.filter(company_id=self.company_id(request))
+        return Response({"templates": [
+            {"id": item.id, "name": item.name, "commodity": item.commodity} for item in items
+        ]})
+
+    def post(self, request):
+        company_id = self.company_id(request)
+        name = request.data.get("name")
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 120:
+            return Response({"detail": "Indica un nombre de hasta 120 caracteres."}, status=400)
+        serializer = FedexCommoditySerializer(data=request.data.get("commodity"))
+        serializer.is_valid(raise_exception=True)
+        commodity = json.loads(json.dumps(serializer.validated_data, cls=DjangoJSONEncoder))
+        item = FedexCommodityTemplate.objects.create(
+            company_id=company_id, created_by=request.user, name=name.strip(), commodity=commodity,
+        )
+        return Response({"id": item.id, "name": item.name, "commodity": item.commodity}, status=201)
 
 
 class FedexNotificationPreferencesView(FedexCompanyDataView):
@@ -469,6 +589,10 @@ class FedexCreateShipmentView(APIView):
                     group for group in GROUP_LABELS
                     if preferences and preferences.preferences.get(group, {}).get("created")
                 ]
+                snapshot = self._sanitize_snapshot(data)
+                snapshot["notification_preferences"] = (
+                    preferences.preferences if preferences else None
+                )
                 shipment = FedexShipment.objects.create(
                     company_id=company_id,
                     cb_number=data["cb_number"],
@@ -477,7 +601,7 @@ class FedexCreateShipmentView(APIView):
                     ship_date=data["ship_date"],
                     service_type=data["service_type"],
                     pickup_type=data["pickup_type"],
-                    shipment_data=self._sanitize_snapshot(data),
+                    shipment_data=snapshot,
                     notification_groups=groups,
                     notification_status=(
                         FedexShipment.NotificationStatus.PENDING if groups

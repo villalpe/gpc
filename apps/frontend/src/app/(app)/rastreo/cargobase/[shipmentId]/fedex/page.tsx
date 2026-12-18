@@ -21,11 +21,14 @@ import {
 } from "@/lib/cargobase/fedex-services";
 import { fedexAddressErrors, normalizeFedexAddress } from "@/lib/cargobase/fedex-address";
 import { rateValidationErrors } from "@/lib/cargobase/fedex-rate-errors";
+import { applyShipmentTemplate as applyShipmentTemplateData } from "@/lib/cargobase/fedex-shipment-template";
 import FedexRates from "@/components/tracking/FedexRates";
+import FedexShipmentTemplates, { type ShipmentTemplate } from "@/components/tracking/FedexShipmentTemplates";
+import FedexCommodityTemplates from "@/components/tracking/FedexCommodityTemplates";
 import FedexRequired from "@/components/tracking/FedexRequired";
 import FedexSavedAddresses from "@/components/tracking/FedexSavedAddresses";
 import FedexPayers from "@/components/tracking/FedexPayers";
-import FedexNotificationPreferences from "@/components/tracking/FedexNotificationPreferences";
+import FedexNotificationPreferences, { type FedexPreferences } from "@/components/tracking/FedexNotificationPreferences";
 import FedexCreationNotification, { type NotificationStatus } from "@/components/tracking/FedexCreationNotification";
 import GmailConversationSearch from "@/components/tracking/GmailConversationSearch";
 
@@ -240,6 +243,9 @@ export default function FedexShipmentReviewPage() {
   const [confirmSandbox, setConfirmSandbox] = useState(false);
   const [invoice, setInvoice] = useState<File | null>(null);
   const [invoiceReviewed, setInvoiceReviewed] = useState(false);
+  const [invoiceInputKey, setInvoiceInputKey] = useState(0);
+  const [templatePreferences, setTemplatePreferences] = useState<FedexPreferences | null>(null);
+  const [preferencesKey, setPreferencesKey] = useState(0);
   const [selectedRate, setSelectedRate] = useState<SelectedFedexRate | null>(null);
   const isInternational = useMemo(
     () => (draft ? isInternationalFedexDraft(draft) : false),
@@ -462,6 +468,22 @@ export default function FedexShipmentReviewPage() {
           }
         : current
     );
+  }
+
+  function applyShipmentTemplate(template: ShipmentTemplate) {
+    setDraft((current) => current ? applyShipmentTemplateData(current, template) : current);
+    setSelectedRate(null);
+    setInvoice(null);
+    setInvoiceInputKey((key) => key + 1);
+    setInvoiceReviewed(false);
+    setConfirmSandbox(false);
+    if (template.preferences) {
+      setPreferencesReady(false);
+      setTemplatePreferences(template.preferences);
+      setPreferencesKey((key) => key + 1);
+    }
+    setNotice("Plantilla aplicada. Revisa los datos del CB y guarda los cambios de correo antes de crear la guía.");
+    setError("");
   }
 
   async function createShipment(event: FormEvent<HTMLFormElement>) {
@@ -700,6 +722,7 @@ export default function FedexShipmentReviewPage() {
         </section>
       ) : (
         <form onSubmit={createShipment} className="space-y-5">
+          <FedexShipmentTemplates onApply={applyShipmentTemplate} />
           <section className={card}>
             <h2 className="mb-4 text-lg font-semibold">Configuración FedEx</h2>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -818,6 +841,7 @@ export default function FedexShipmentReviewPage() {
                 Factura comercial PDF
                 <FedexRequired for="shipment" />
                 <input
+                  key={invoiceInputKey}
                   type="file"
                   accept=".pdf,application/pdf"
                   className={input}
@@ -965,6 +989,18 @@ export default function FedexShipmentReviewPage() {
                                   <Field title="Valor aduanal total" type="number" step="0.01" value={commodity.customs_value} onChange={(value) => updateCommodity(index, commodityIndex, "customs_value", value)} required requiredFor="both" />
                                   <Field title="Moneda (ISO 3 letras)" value={commodity.customs_currency} onChange={(value) => updateCommodity(index, commodityIndex, "customs_currency", value.toUpperCase())} required requiredFor="both" placeholder="USD" />
                                 </div>
+                                <FedexCommodityTemplates commodity={commodity} onApply={(selected) => {
+                                  setInvoiceReviewed(false);
+                                  setDraft((current) => current ? {
+                                    ...current,
+                                    packages: current.packages.map((pkg, packageIndex) =>
+                                      packageIndex === index ? {
+                                        ...pkg,
+                                        customs_items: pkg.customs_items.map((existing, itemIndex) =>
+                                          itemIndex === commodityIndex ? selected : existing),
+                                      } : pkg),
+                                  } : current);
+                                }} />
                               </div>
                             ))}
                           </div>
@@ -978,6 +1014,8 @@ export default function FedexShipmentReviewPage() {
           </section>
 
           <FedexNotificationPreferences
+            key={preferencesKey}
+            templatePreferences={templatePreferences}
             cbNumber={draft.cb_number}
             senderEmail={draft.sender.email_address}
             recipientEmail={draft.recipient.email_address}
